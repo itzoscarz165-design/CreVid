@@ -16,14 +16,14 @@ export function Modal({ title, eyebrow, children, onClose, className = "" }: Mod
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
-    const focusable = panel?.querySelector<HTMLElement>("[data-autofocus]")
-      || panel?.querySelector<HTMLElement>("input, textarea")
-      || panel?.querySelector<HTMLElement>("button, [tabindex='0']");
+    const focusable = panel?.querySelector<HTMLElement>("[data-autofocus]:not([disabled])")
+      || panel?.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled])")
+      || panel?.querySelector<HTMLElement>("button:not([disabled]), [tabindex='0']");
     focusable?.focus();
     const handleKey = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !panel) return;
       const items = Array.from(
-        panel.querySelectorAll<HTMLElement>("button:not([disabled]), input, textarea, [tabindex='0']"),
+        panel.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex='0']"),
       );
       if (!items.length) return;
       const first = items[0];

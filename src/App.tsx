@@ -28,6 +28,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { QualityPanel } from "./components/QualityPanel.tsx";
+import { ConnectionModal } from "./components/ConnectionModal.tsx";
 import { Modal } from "./components/Modal.tsx";
 import { ScenePlayer } from "./components/ScenePlayer.tsx";
 import { downloadScene, readProjects, writeProjects } from "./lib/projects.ts";
@@ -69,7 +70,20 @@ const message = (role: ChatMessage["role"], content: string, error = false): Cha
 });
 
 export default function App() {
-  const [config, setConfig] = useState<PublicConfig>({ mode: "demo", model: null, rules: "papermorph-core-v1", qualityGates: 6 });
+  const [config, setConfig] = useState<PublicConfig>({
+    mode: "demo",
+    model: null,
+    provider: null,
+    providerName: null,
+    baseURL: null,
+    keySource: null,
+    keyConfigured: false,
+    keyRequired: true,
+    authStyle: "bearer",
+    tokenField: "max_tokens",
+    rules: "papermorph-core-v1",
+    qualityGates: 6,
+  });
   const [projects, setProjects] = useState<Project[]>(() => readProjects());
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
   const [scene, setScene] = useState<Scene>(() => createDemoScene(WELCOME_PROMPT));
@@ -255,6 +269,7 @@ export default function App() {
     { id: "library", label: "Open scene library", hint: `${projects.length} saved in this browser`, icon: FolderOpen, run: () => openModal("library") },
     { id: "standards", label: "Review quality standards", hint: "See all six enforced gates", icon: CheckCircle2, run: () => openModal("standards") },
     { id: "shortcuts", label: "Keyboard shortcuts", hint: "Player and workspace controls", icon: Keyboard, run: () => openModal("shortcuts") },
+    { id: "connection", label: "AI connection settings", hint: "Connect a local provider or manage your saved key", icon: Settings2, run: () => openModal("connection") },
   ];
 
   const filteredActions = useMemo(
@@ -276,9 +291,9 @@ export default function App() {
         setModal((current) => current === "palette" ? null : "palette");
         setPaletteQuery("");
         setPaletteIndex(0);
-      } else if (event.key === "Escape") {
+      } else if (event.key === "Escape" && !document.querySelector(".provider-form[data-busy='true']")) {
         setModal(null);
-      } else if (event.key === "?" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
+      } else if (event.key === "?" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement) && !(event.target instanceof HTMLSelectElement)) {
         event.preventDefault();
         openModal("shortcuts");
       }
@@ -540,19 +555,12 @@ export default function App() {
       )}
 
       {modal === "connection" && (
-        <Modal title="AI connection" eyebrow="SERVER-SIDE PROVIDER" onClose={() => setModal(null)} className="connection-modal">
-          <div className={`connection-hero ${config.mode}`}>
-            <span>{config.mode === "live" ? <Sparkles size={22} /> : <WandSparkles size={22} />}</span>
-            <div><strong>{config.mode === "live" ? "Live AI connected" : "Demo director active"}</strong><p>{config.mode === "live" ? `Requests use ${config.model || "your configured model"} with automatic validation and one repair pass.` : "The app works now with deterministic local storyboards. Add a server-side key when you’re ready for live generation."}</p></div>
-          </div>
-          <div className="connection-steps">
-            <div><span>1</span><p>Copy <code>.env.example</code> to <code>.env</code> in the project root.</p></div>
-            <div><span>2</span><p>Add your OpenAI-compatible key, base URL, and model. Never put the key in React code.</p></div>
-            <div><span>3</span><p>Restart with <code>npm run dev</code>. The status changes to live automatically.</p></div>
-          </div>
-          <pre className="env-block"><code>OPENAI_API_KEY=your_server_side_key{`\n`}OPENAI_BASE_URL=https://api.openai.com/v1{`\n`}OPENAI_MODEL=gpt-4o-mini</code></pre>
-          <div className="security-note"><ShieldCheck size={16} /><p>The browser only calls relative <code>/api</code> routes. Your key stays on the server and is never written to localStorage.</p></div>
-        </Modal>
+        <ConnectionModal
+          config={config}
+          onClose={() => setModal(null)}
+          onConfigChange={setConfig}
+          notify={notify}
+        />
       )}
 
       {modal === "library" && (

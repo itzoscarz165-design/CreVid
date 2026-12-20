@@ -1,4 +1,4 @@
-import { clamp } from "./motion.ts";
+import { clamp, estimateTextWidth } from "./motion.ts";
 import { sceneSchema } from "./scene.ts";
 import type { Element, Keyframe, Scene } from "./scene.ts";
 import type { Transform } from "./motion.ts";
@@ -85,8 +85,8 @@ export function titleFromPrompt(prompt: string): string {
     .replace(/\s{2,}/g, " ")
     .trim();
   const value = cleaned.length >= 3 ? cleaned : "Untitled motion study";
-  if (value.length <= 46) return value;
-  return `${value.slice(0, 45).replace(/\s+\S*$/, "")}…`;
+  const shortened = value.length <= 46 ? value : `${value.slice(0, 45).replace(/\s+\S*$/, "")}…`;
+  return shortened.charAt(0).toUpperCase() + shortened.slice(1);
 }
 
 function requestedDuration(prompt: string): number {
@@ -111,7 +111,8 @@ export function createDemoScene(prompt: string): Scene {
   const foreground = "#F5F3EF";
   const accent = "#FF624D";
   const muted = "#A2A2AC";
-  const titleSize = Math.max(38, Math.min(72, 1180 / (title.length * 0.54)));
+  const titleWidthAtMaximum = estimateTextWidth(title, 72, 650);
+  const titleSize = Math.max(28, Math.min(72, (72 * 1180) / titleWidthAtMaximum));
 
   const scene: Scene = {
     version: 1,
@@ -132,8 +133,8 @@ export function createDemoScene(prompt: string): Scene {
           text("opening-kicker", "CREVID / MOTION STUDY", 28, accent, frames(firstDuration, pose(800, 274, 0), pose(800, 240), 0.05, -5), 700),
           text("opening-title", title, titleSize, foreground, frames(firstDuration, pose(800, 448, 0, 0.96), pose(800, 405), 0.12, -7), 650),
           rect("opening-rule", 220, 6, 3, accent, frames(firstDuration, pose(800, 530, 0, 0.05), pose(800, 525), 0.28, 0)),
-          circle("opening-dot", 12, accent, frames(firstDuration, pose(1190, 405, 0, 0.4), pose(1270, 405), 0.32, 8)),
-          rect("opening-tile", 46, 46, 12, "#29292F", frames(firstDuration, pose(330, 405, 0, 0.6, -35), pose(330, 405, 1, 1, 0), 0.22, -10)),
+          circle("opening-dot", 12, accent, frames(firstDuration, pose(1500, 405, 0, 0.4), pose(1500, 405), 0.32, 8)),
+          rect("opening-tile", 46, 46, 12, "#29292F", frames(firstDuration, pose(100, 405, 0, 0.6, -35), pose(100, 405, 1, 1, 0), 0.22, -10)),
         ],
       },
       {

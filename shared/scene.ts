@@ -81,7 +81,7 @@ export const elementSchema = z.discriminatedUnion("type", [
         .string()
         .min(3)
         .max(240)
-        .regex(/^[MmLlHhVvCcSsQqTtAaZz0-9 ,.-]+$/, "Use SVG path commands and numbers only"),
+        .regex(/^[MmLlZz0-9 ,.-]+$/, "Use only M, L, Z path commands and numbers"),
       fill: z.union([hexColorSchema, z.literal("none")]),
       stroke: hexColorSchema,
       strokeWidth: z.number().min(1).max(40),

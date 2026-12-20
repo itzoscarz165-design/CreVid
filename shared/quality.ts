@@ -1,8 +1,13 @@
-import { boundsOverlap, elementBounds, sampleTransform } from "./motion.ts";
-import type { Beat, QualityCheck, QualityReport, Scene } from "./scene.ts";
+import { boundsOverlap, elementBounds, pathLocalBounds, sampleTransform } from "./motion.ts";
+import type { Bounds } from "./motion.ts";
+import type { Beat, Element, QualityCheck, QualityReport, Scene } from "./scene.ts";
 
 function hexToRgb(hex: string): [number, number, number] {
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)) as [number, number, number];
+}
+
+function rgbToHex(channels: number[]): string {
+  return `#${channels.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("")}`;
 }
 
 function luminance(hex: string): number {
@@ -17,6 +22,64 @@ export function contrastRatio(a: string, b: string): number {
   const first = luminance(a);
   const second = luminance(b);
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+function compositeHex(foreground: string, background: string, opacity: number): string {
+  const alpha = Math.min(1, Math.max(0, opacity));
+  const front = hexToRgb(foreground);
+  const back = hexToRgb(background);
+  return rgbToHex(front.map((channel, index) => channel * alpha + back[index] * (1 - alpha)));
+}
+
+function area(bounds: Bounds): number {
+  return Math.max(0, bounds.right - bounds.left) * Math.max(0, bounds.bottom - bounds.top);
+}
+
+function contains(outer: Bounds, inner: Bounds): boolean {
+  const tolerance = 2;
+  return inner.left >= outer.left - tolerance && inner.right <= outer.right + tolerance
+    && inner.top >= outer.top - tolerance && inner.bottom <= outer.bottom + tolerance;
+}
+
+function solidFill(element: Element): string | null {
+  if (element.type === "text") return null;
+  if (element.type === "path" && element.fill === "none") return null;
+  return element.fill;
+}
+
+function intentionalTextOverlap(
+  scene: Scene,
+  textBounds: Bounds,
+  shape: Element,
+  shapeBounds: Bounds,
+  shapeIsUnderlying: boolean,
+): boolean {
+  if (!shapeIsUnderlying || shape.type === "text") return false;
+  const fill = solidFill(shape);
+  if (!fill) return false;
+  if (contains(shapeBounds, textBounds)) return true;
+  const isLargeQuietBackdrop = area(shapeBounds) > area(textBounds) * 1.5
+    && contrastRatio(fill, scene.palette.background) < 1.8;
+  return isLargeQuietBackdrop;
+}
+
+function textBackdrop(scene: Scene, beat: Beat, textIndex: number, time: number): string {
+  const textElement = beat.elements[textIndex];
+  if (textElement.type !== "text") return scene.palette.background;
+  const textTransform = sampleTransform(textElement.keyframes, time);
+  const textBounds = elementBounds(textElement, textTransform);
+  let background = scene.palette.background;
+
+  for (let index = 0; index < textIndex; index += 1) {
+    const candidate = beat.elements[index];
+    const fill = solidFill(candidate);
+    if (!fill) continue;
+    const transform = sampleTransform(candidate.keyframes, time);
+    if (transform.opacity < 0.08) continue;
+    const bounds = elementBounds(candidate, transform);
+    if (contains(bounds, textBounds)) background = compositeHex(fill, background, transform.opacity);
+  }
+  return background;
 }
 
 function result(
@@ -62,9 +125,13 @@ function reviewComposition(scene: Scene): QualityCheck {
     const times = Array.from(
       new Set([0, beat.duration / 2, beat.duration, ...beat.elements.flatMap((element) => element.keyframes.map((frame) => frame.at))]),
     );
-    const textBounds = new Map<string, ReturnType<typeof elementBounds>>();
+    const midpointTextBounds = new Map<string, Bounds>();
 
     for (const element of beat.elements) {
+      if (element.type === "path" && !pathLocalBounds(element.d)) {
+        issues.push(`${element.id} has invalid path geometry`);
+        continue;
+      }
       for (const time of times) {
         const transform = sampleTransform(element.keyframes, time);
         if (transform.opacity < 0.08) continue;
@@ -73,24 +140,42 @@ function reviewComposition(scene: Scene): QualityCheck {
           issues.push(`${element.id} leaves the safe frame in ${beat.id}`);
           break;
         }
-        if (element.type === "text" && time === beat.duration / 2) {
-          textBounds.set(element.id, bounds);
-        }
+        if (element.type === "text" && time === beat.duration / 2) midpointTextBounds.set(element.id, bounds);
       }
     }
 
     const texts = beat.elements.filter((element) => element.type === "text");
     for (let first = 0; first < texts.length; first += 1) {
       for (let second = first + 1; second < texts.length; second += 1) {
-        const a = textBounds.get(texts[first].id);
-        const b = textBounds.get(texts[second].id);
-        if (a && b && boundsOverlap(a, b) > 0.18) {
-          issues.push(`${texts[first].id} overlaps ${texts[second].id}`);
+        const a = midpointTextBounds.get(texts[first].id);
+        const b = midpointTextBounds.get(texts[second].id);
+        if (a && b && boundsOverlap(a, b) > 0.18) issues.push(`${texts[first].id} overlaps ${texts[second].id}`);
+      }
+    }
+
+    for (let textIndex = 0; textIndex < beat.elements.length; textIndex += 1) {
+      const textElement = beat.elements[textIndex];
+      if (textElement.type !== "text") continue;
+      for (let shapeIndex = 0; shapeIndex < beat.elements.length; shapeIndex += 1) {
+        if (shapeIndex === textIndex) continue;
+        const shape = beat.elements[shapeIndex];
+        if (shape.type === "text") continue;
+        for (const time of times) {
+          const textTransform = sampleTransform(textElement.keyframes, time);
+          const shapeTransform = sampleTransform(shape.keyframes, time);
+          if (textTransform.opacity < 0.08 || shapeTransform.opacity < 0.08) continue;
+          const textBounds = elementBounds(textElement, textTransform);
+          const shapeBounds = elementBounds(shape, shapeTransform);
+          if (boundsOverlap(textBounds, shapeBounds) <= 0.08) continue;
+          if (!intentionalTextOverlap(scene, textBounds, shape, shapeBounds, shapeIndex < textIndex)) {
+            issues.push(`${textElement.id} collides with ${shape.id}`);
+            break;
+          }
         }
       }
     }
   }
-  return result("composition", "Safe composition", issues, "Clear type · title-safe at every sampled frame");
+  return result("composition", "Safe composition", issues, "Clear type · no prop collisions · title-safe frames");
 }
 
 function reviewMotion(scene: Scene): QualityCheck {
@@ -124,11 +209,13 @@ function reviewMotion(scene: Scene): QualityCheck {
 function reviewLegibility(scene: Scene): QualityCheck {
   const issues: string[] = [];
   for (const beat of scene.beats) {
-    for (const element of beat.elements) {
+    for (let index = 0; index < beat.elements.length; index += 1) {
+      const element = beat.elements[index];
       if (element.type !== "text") continue;
       if (element.fontSize < 28) issues.push(`${element.id} is below 28px`);
       if (element.text.length > 48) issues.push(`${element.id} has too much copy`);
-      const contrast = contrastRatio(element.fill, scene.palette.background);
+      const backdrop = textBackdrop(scene, beat, index, beat.duration / 2);
+      const contrast = contrastRatio(element.fill, backdrop);
       if (contrast < 4.5) issues.push(`${element.id} contrast is ${contrast.toFixed(1)}:1`);
     }
   }
@@ -141,7 +228,7 @@ function reviewLegibility(scene: Scene): QualityCheck {
     "legibility",
     "Legibility",
     issues,
-    `Type ≥ ${Number.isFinite(minimum) ? minimum : 28}px · text contrast ≥ 4.5:1`,
+    `Type ≥ ${Number.isFinite(minimum) ? minimum : 28}px · surface-aware contrast ≥ 4.5:1`,
   );
 }
 

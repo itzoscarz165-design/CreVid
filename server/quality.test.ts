@@ -19,6 +19,8 @@ test("demo scenes pass every quality gate across subjects and runtimes", () => {
     "Animate a bold title ident for CreVid",
     "Make a 9-second scene about space",
     "Create a 15-second film about ocean life",
+    `Create an animation about ${"W".repeat(46)}`,
+    "Create an animation about an extraordinarily long product launch title for a creative app",
   ];
 
   for (const prompt of prompts) {
@@ -34,7 +36,7 @@ test("demo scenes pass every quality gate across subjects and runtimes", () => {
 test("requested runtime is honored and title cleanup keeps the subject", () => {
   const scene = createDemoScene("Create a 12-second product launch for a creative app");
   assert.equal(scene.duration, 12);
-  assert.equal(titleFromPrompt("Create a 12-second product launch for a creative app"), "a product launch for a creative app");
+  assert.equal(titleFromPrompt("Create a 12-second product launch for a creative app"), "A product launch for a creative app");
   assert.ok(Math.abs(scene.beats.reduce((sum, beat) => sum + beat.duration, 0) - scene.duration) < 0.01);
 });
 
@@ -87,6 +89,49 @@ test("quality control rejects visible elements outside the safe frame", () => {
     title.keyframes = title.keyframes.map((frame) => ({ ...frame, x: 1700, opacity: 1 }));
   }
   assert.equal(checkStatus(scene, "composition"), "fail");
+});
+
+test("quality control validates actual path geometry and bounds", () => {
+  const malformed = copy(createDemoScene("A product launch"));
+  const malformedPath = malformed.beats[2].elements.find((element) => element.type === "path");
+  assert.ok(malformedPath?.type === "path");
+  if (malformedPath?.type === "path") malformedPath.d = "M 0 0 L 100";
+  assert.doesNotThrow(() => sceneSchema.parse(malformed));
+  assert.equal(checkStatus(malformed, "composition"), "fail");
+
+  const outside = copy(createDemoScene("A product launch"));
+  const outsidePath = outside.beats[2].elements.find((element) => element.type === "path");
+  assert.ok(outsidePath?.type === "path");
+  if (outsidePath?.type === "path") outsidePath.d = "M 0 0 L 1000 0";
+  assert.equal(checkStatus(outside, "composition"), "fail");
+});
+
+test("quality control includes rotation in safe-frame bounds", () => {
+  const scene = copy(createDemoScene("A product launch"));
+  const tile = scene.beats[0].elements.find((element) => element.id === "opening-tile");
+  assert.ok(tile);
+  if (tile) {
+    tile.keyframes = tile.keyframes.map((frame) => ({ ...frame, x: 56, y: 48, rotation: 45, opacity: 1 }));
+  }
+  assert.equal(checkStatus(scene, "composition"), "fail");
+});
+
+test("quality control rejects props crossing text", () => {
+  const scene = copy(createDemoScene("A product launch"));
+  const tile = scene.beats[0].elements.find((element) => element.id === "opening-tile");
+  assert.ok(tile);
+  if (tile) {
+    tile.keyframes = tile.keyframes.map((frame) => ({ ...frame, x: 800, y: 405, opacity: 1, scale: 1, rotation: 0 }));
+  }
+  assert.equal(checkStatus(scene, "composition"), "fail");
+});
+
+test("quality control measures contrast against the surface beneath text", () => {
+  const scene = copy(createDemoScene("A product launch"));
+  const card = scene.beats[1].elements.find((element) => element.id === "development-card-1");
+  assert.ok(card?.type === "rect");
+  if (card?.type === "rect") card.fill = scene.palette.accent;
+  assert.equal(checkStatus(scene, "legibility"), "fail");
 });
 
 test("quality control enforces the render budget", () => {

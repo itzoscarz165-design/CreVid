@@ -8,9 +8,10 @@ interface ModalProps {
   children: ReactNode;
   onClose: () => void;
   className?: string;
+  closeDisabled?: boolean;
 }
 
-export function Modal({ title, eyebrow, children, onClose, className = "" }: ModalProps) {
+export function Modal({ title, eyebrow, children, onClose, className = "", closeDisabled = false }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -44,7 +45,7 @@ export function Modal({ title, eyebrow, children, onClose, className = "" }: Mod
   }, []);
 
   return (
-    <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="modal-backdrop" onMouseDown={(event) => !closeDisabled && event.target === event.currentTarget && onClose()}>
       <div
         className={`modal-panel ${className}`}
         role="dialog"
@@ -57,7 +58,7 @@ export function Modal({ title, eyebrow, children, onClose, className = "" }: Mod
             {eyebrow && <div className="eyebrow">{eyebrow}</div>}
             <h2 id="modal-title">{title}</h2>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Close dialog" title="Close">
+          <button className="icon-button" onClick={onClose} aria-label="Close dialog" title="Close" disabled={closeDisabled}>
             <X size={18} />
           </button>
         </div>

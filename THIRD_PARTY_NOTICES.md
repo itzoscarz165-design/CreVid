@@ -10,6 +10,8 @@ CreVid Studio uses the following directly bundled or runtime dependencies. Their
 | React DOM | MIT | [`licenses/ReactDOM-MIT.txt`](licenses/ReactDOM-MIT.txt) |
 | Zod | MIT | [`licenses/Zod-MIT.txt`](licenses/Zod-MIT.txt) |
 | Express | MIT | [`licenses/Express-MIT.txt`](licenses/Express-MIT.txt) |
+| MP4 Muxer (`mp4-muxer`) | MIT | [`licenses/mp4-muxer-MIT.txt`](licenses/mp4-muxer-MIT.txt) |
+| WebM Muxer (`webm-muxer`) | MIT | [`licenses/webm-muxer-MIT.txt`](licenses/webm-muxer-MIT.txt) |
 
 Transitive package licenses are available in their installed packages and through the npm registry. Vite, TypeScript, tsx, and Concurrently are development tools; their licenses are included in their respective npm packages.
 

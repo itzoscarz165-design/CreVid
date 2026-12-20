@@ -8,7 +8,7 @@ Use Node 22+ and run:
 npm run check
 ```
 
-This command runs tests, TypeScript, the production build, and the dependency audit. For UI changes, also inspect desktop and mobile layouts in a browser, exercise the affected controls, and check for console/page errors and horizontal overflow.
+This command runs tests, TypeScript, the production build, and the dependency audit. For UI changes, also inspect desktop and mobile layouts in a browser, exercise the affected controls, and check for console/page errors and horizontal overflow. For video-export changes, encode real MP4/WebM files, verify exact duration, container signatures, dimensions, real-time playback and the ending, inspect chronological frames and optional captions, and test download-again, cancellation, and unsupported-codec behavior. A success toast or finite metadata alone is not verification.
 
 ## Keep the contract synchronized
 
@@ -17,7 +17,8 @@ This command runs tests, TypeScript, the production build, and the dependency au
 3. `shared/demo.ts` must produce scenes that pass the same reviewer used by the server.
 4. `server/ai.ts` must describe the actual schema and quality rules to the provider.
 5. `shared/providers.ts` and `docs/providers.md` must stay synchronized with the request adapters and documented compatibility.
-6. Tests, README, and this guide must be updated in the same change when behavior changes.
+6. `src/lib/videoExport.ts` must use the shared scene schema, motion sampler, and quality reviewer. Export discrete frames with explicit timestamps rather than wall-clock capture; do not bypass a failed gate or claim audio that is not synthesized.
+7. Tests, README, and this guide must be updated in the same change when behavior changes.
 
 Do not weaken a gate or delete a regression test merely to make a scene pass. Fix the scene or the reviewer’s incorrect measurement, then prove both the valid and invalid cases.
 
@@ -36,7 +37,7 @@ Do not weaken a gate or delete a regression test merely to make a scene pass. Fi
 - UI-saved provider settings belong in the ignored `.crevid/provider.json`; environment variables take precedence. Test key non-disclosure, redaction, destination changes, and disconnect behavior whenever provider setup changes.
 - Remote provider URLs require HTTPS; loopback HTTP is allowed for local model servers. Preserve host and same-origin protections.
 - Downloaded Drive references belong in the ignored `google_drive/` directory. Temporary analysis belongs in ignored `.arena/`.
-- Do not commit the reference ZIP, Raycast video, browser binaries, screenshots used for analysis, or generated dependencies.
+- Do not commit the reference ZIP, Raycast video, browser binaries, screenshots used for analysis, generated videos, or generated dependencies. Keep export verification artifacts in ignored `.arena/`.
 - Only `public/assets/` brand derivatives and deliberate documentation artwork belong in Git.
 - Provider errors must be reported honestly; never silently substitute demo output for a failed live request.
 

@@ -29,6 +29,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { QualityPanel } from "./components/QualityPanel.tsx";
 import { ConnectionModal } from "./components/ConnectionModal.tsx";
+import { ExportModal } from "./components/ExportModal.tsx";
 import { Modal } from "./components/Modal.tsx";
 import { ScenePlayer } from "./components/ScenePlayer.tsx";
 import { downloadScene, readProjects, writeProjects } from "./lib/projects.ts";
@@ -57,7 +58,7 @@ const STANDARDS = [
   { title: "Render budget", text: "Deterministic vector scenes with at most eight elements and 56 keyframes per beat." },
 ];
 
-type ModalName = "palette" | "standards" | "shortcuts" | "connection" | "library" | null;
+type ModalName = "palette" | "standards" | "shortcuts" | "connection" | "library" | "export" | null;
 type CommandAction = { id: string; label: string; hint: string; icon: typeof Plus; run: () => void };
 
 const uid = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -265,6 +266,7 @@ export default function App() {
     { id: "new", label: "New animation", hint: "Start with a clean chat", icon: Plus, run: resetWorkspace },
     { id: "focus", label: "Focus message composer", hint: "Describe your next scene", icon: MessageSquarePlus, run: focusComposer },
     { id: "quality", label: "Re-run quality control", hint: "Validate the current scene on the server", icon: ShieldCheck, run: () => { setModal(null); void runQuality(); } },
+    { id: "export-video", label: "Export video", hint: "Render a local MP4 or WebM with optional captions", icon: Download, run: () => openModal("export") },
     { id: "export", label: "Export scene JSON", hint: "Include the scene and quality report", icon: FileJson, run: () => { setModal(null); exportCurrent(); } },
     { id: "library", label: "Open scene library", hint: `${projects.length} saved in this browser`, icon: FolderOpen, run: () => openModal("library") },
     { id: "standards", label: "Review quality standards", hint: "See all six enforced gates", icon: CheckCircle2, run: () => openModal("standards") },
@@ -291,7 +293,7 @@ export default function App() {
         setModal((current) => current === "palette" ? null : "palette");
         setPaletteQuery("");
         setPaletteIndex(0);
-      } else if (event.key === "Escape" && !document.querySelector(".provider-form[data-busy='true']")) {
+      } else if (event.key === "Escape" && !document.querySelector(".provider-form[data-busy='true'], .export-form[data-busy='true']")) {
         setModal(null);
       } else if (event.key === "?" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement) && !(event.target instanceof HTMLSelectElement)) {
         event.preventDefault();
@@ -496,7 +498,7 @@ export default function App() {
                 <p>{scene.summary}</p>
               </div>
               <div className="studio-actions">
-                <button className="export-button" onClick={exportCurrent}><Download size={14} /><span>Export JSON</span></button>
+                <button className="export-button" onClick={() => openModal("export")}><Download size={14} /><span>Export video</span></button>
                 <button className="icon-button" onClick={() => openModal("standards")} aria-label="View quality standards" title="Quality standards"><ShieldCheck size={17} /></button>
               </div>
             </div>
@@ -554,6 +556,16 @@ export default function App() {
         </Modal>
       )}
 
+      {modal === "export" && (
+        <ExportModal
+          scene={scene}
+          quality={quality}
+          onClose={() => setModal(null)}
+          onExportJson={exportCurrent}
+          notify={notify}
+        />
+      )}
+
       {modal === "connection" && (
         <ConnectionModal
           config={config}
@@ -579,7 +591,7 @@ export default function App() {
               </div>)}
             </div>
           )}
-          <p className="library-note"><Info size={13} /> Up to eight scenes are stored locally. Export JSON for a portable copy.</p>
+          <p className="library-note"><Info size={13} /> Up to eight scenes are stored locally. Export video or JSON for a portable copy.</p>
         </Modal>
       )}
 

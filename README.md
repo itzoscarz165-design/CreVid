@@ -2,15 +2,15 @@
 
 **Describe an idea. Direct a scene. Pass the quality bar.**
 
-CreVid Studio is a keyboard-first AI motion chatbot with a dark, Raycast-inspired workspace and the supplied CreVid Studio identity. It turns a prompt into a deterministic, timed SVG scene, plays it in a live canvas, and enforces six animation quality gates before showing a passing result.
+CreVid Studio is a keyboard-first AI motion chatbot with a dark, Raycast-inspired workspace and the supplied CreVid Studio identity. It turns a prompt into a deterministic, timed SVG scene, plays it in a live canvas, enforces six animation quality gates, and exports a real local MP4 or WebM video.
 
-**React 19 · TypeScript · Node 22 · Express · Zod · SVG**
+**React 19 · TypeScript · Node 22 · Express · Zod · SVG · Canvas · WebCodecs**
 
 ![CreVid Studio motion chat and live quality-controlled canvas](docs/studio.webp)
 
 ## Run it
 
-Requires **Node.js 22 or newer**.
+Requires **Node.js 22 or newer** and a current browser with WebCodecs `VideoEncoder`/`VideoFrame` support for video export. H.264 and VP8/VP9 codec availability is checked before rendering. No FFmpeg installation or external rendering service is required.
 
 ```bash
 npm ci
@@ -49,6 +49,17 @@ See **[AI provider compatibility](docs/providers.md)** for the currently documen
 
 **Key safety:** after setup, the key is read only by the Express server. UI-saved settings live in the Git-ignored `.crevid/provider.json` on the server machine with owner-only file permissions where supported; the file is not encrypted at rest. The API never returns the key, and CreVid never writes it to browser storage, client code, logs, or Git. Remote providers require HTTPS. Environment variables in `.env` remain available for advanced setups and take precedence over UI-saved settings. Provider failures are shown honestly and never silently replaced with a demo result.
 
+## Export a real video
+
+Open **Export video** from the studio header or command palette. Choose **MP4** at 720p/1080p and 30/60 fps, or **WebM** at 720p30, and whether to burn in captions. CreVid revalidates the scene and all six quality gates, draws discrete frames to a local canvas, and encodes them with WebCodecs. Pure-JavaScript muxers package the encoded chunks as H.264 MP4 or VP8/VP9 WebM with explicit frame timestamps.
+
+- Rendering is **frame-by-frame, not real-time capture**. It may take longer than the scene; keep the tab visible. The dialog shows encoder stages, progress, and cancellation.
+- The finished file downloads automatically and appears in a built-in preview. **Download again** remains available in the dialog.
+- MP4 uses Fast Start metadata. WebM finalization includes the last frame’s display interval so its duration matches the timeline.
+- Video is silent. Captions are optional on-screen text; CreVid does not synthesize narration audio.
+- Format and codec availability depends on the browser. Missing WebCodecs support disables video honestly; codec rejection and encoder failures are reported without a partial download. Scene JSON export remains available.
+- Video rendering stays in the browser. No footage, scene data, or API key is uploaded to a rendering service.
+
 ## What’s inside
 
 - **Motion chat** — typed prompts or one-click creative directions generate a new three-beat scene.
@@ -58,7 +69,8 @@ See **[AI provider compatibility](docs/providers.md)** for the currently documen
 - **Automatic repair** — an invalid live-AI result gets one grounded repair request; it is rejected if it still fails.
 - **Scene library** — up to eight scenes and their conversations are saved in the current browser.
 - **Command palette** — `Ctrl/⌘ + K` reaches creation, export, library, quality, and help actions.
-- **Portable export** — download the complete scene JSON and its quality report.
+- **Local video export** — encode real frame-exact MP4 files at 720p/1080p and 30/60 fps, plus WebM at 720p30, with progress, cancellation, optional captions, and a playable preview.
+- **Portable backup** — download the complete scene JSON and its quality report separately.
 - **Accessible playback** — keyboard names, visible focus, captions, reduced-motion defaults, and explicit user-initiated playback.
 - **Responsive workspace** — desktop three-column studio, compact tablet layout, and a stacked mobile layout.
 
@@ -102,8 +114,8 @@ Automated review samples transformed frames and checks the scene structure. It d
 server/              Express API, provider configuration, validation, security, and tests
 shared/              Scene schema, provider presets, demo director, motion math, and quality reviewer
 src/
-  components/        SVG player, quality report, provider setup, and accessible dialogs
-  lib/               Local project storage and JSON export
+  components/        SVG player, video export, quality report, provider setup, and accessible dialogs
+  lib/               Local project storage, JSON backup, canvas rendering, and video encoding
   App.tsx            Chat, workspace, library, and command palette
   styles.css         Responsive CreVid visual system
 public/assets/       Processed CreVid logo and mark
@@ -153,22 +165,25 @@ Replace the example with a complete scene. Returns a fresh report, or `422` when
 npm run check
 ```
 
-This runs the unit/integration tests, TypeScript validation, production build, and dependency audit. Tests cover demo variations, malformed scenes, animation quality gates, provider authorization and request formats, JSON repairs, local key storage and non-disclosure, key replacement, corrupt-config recovery, keyless loopback providers, environment precedence, redaction, and local host/origin protections.
+This runs the unit/integration tests, TypeScript validation, production build, and dependency audit. Tests cover demo variations, malformed scenes, animation quality gates, provider authorization and request formats, JSON repairs, local key storage and non-disclosure, key replacement, corrupt-config recovery, keyless loopback providers, environment precedence, redaction, local host/origin protections, codec selection, cumulative frame timestamps, WebM duration finalization, and export-quality validation.
+
+Production-browser verification is a separate release check: encode and play real MP4/WebM downloads; verify exact duration, container signatures, dimensions, chronological frames, and optional captions; and exercise download-again, cancellation, unsupported-codec behavior, and responsive layouts. A success toast or finite metadata alone is not sufficient.
 
 ## Deployment notes
 
 - Use a **Node server**, not static-only hosting; generation, provider setup, and quality routes require Express.
 - Run `npm ci`, `npm run build`, then `npm start` on Node 22+.
 - For a personal local installation, set `HOST=127.0.0.1`. Use the in-app connection form or set `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `OPENAI_MODEL` in `.env`.
-- The client uses relative URLs. Host and same-origin checks protect provider routes. Vite permits `.e2b.app` preview hosts, and the production CSP allows the same preview frame origin for development previews.
+- The client uses relative URLs. Host and same-origin checks protect provider routes. Vite permits `.e2b.app` preview hosts, and the production CSP allows the same preview frame origin for development previews. The CSP permits `blob:` media only for the local exported-video preview.
+- Video export uses Canvas, WebCodecs, and lazy-loaded local muxer modules; no FFmpeg binary, media server, third-party rendering API, WASM evaluation, or CSP `unsafe-eval` exception is required.
 - Do not enter a real key through a shared preview or tunnel. Add authentication, persistent storage, and provider rate limiting before exposing any saved key to public users.
 
 ## Current limits
 
 - Demo generation is rule-based and local; live generation requires your own compatible provider key or a local model server.
 - Provider compatibility is based on current documentation and mock-provider tests; real account/model access must be verified with your own key.
-- Export is scene **JSON**, not MP4. The app does not synthesize narration audio or render video files.
-- Captions are on-screen text paired with each beat; they are not an audio transcription service.
+- Video export is silent and browser-dependent. WebCodecs codec support varies; frame-by-frame encoding can take longer than the scene, so keep the tab visible. WebM is currently offered at 720p30, while MP4 supports 720p/1080p at 30/60 fps.
+- The app does not synthesize narration audio. Captions are optional burned-in text paired with each beat, not an audio transcription service.
 - Projects are local to one browser, with no accounts or cloud synchronization.
 - Automated quality review supports final human review rather than replacing it.
 
@@ -176,4 +191,4 @@ This runs the unit/integration tests, TypeScript validation, production build, a
 
 The CreVid logo was supplied in Google Drive and processed for transparent use in `public/assets/`. The Raycast video was used only as UI inspiration and is not redistributed. The supplied Papermorph ZIP informed the animation and review rules; its reference archive and the downloaded video are intentionally excluded from Git.
 
-Application code is available under the [MIT License](LICENSE). Inter is distributed under the SIL Open Font License, and Lucide under the ISC License. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses/) for notices.
+Application code is available under the [MIT License](LICENSE). Inter is distributed under the SIL Open Font License, Lucide under the ISC License, and the MP4/WebM muxers under the MIT License. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses/) for notices.

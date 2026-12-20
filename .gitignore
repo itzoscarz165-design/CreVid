@@ -1,0 +1,20 @@
+# Dependencies and builds
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
+
+# Downloaded reference material (kept out of version control)
+.arena/
+google_drive/
+
+# Logs and editor files
+*.log
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,587 @@
+import {
+  ArrowUp,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  CircleAlert,
+  Clapperboard,
+  Download,
+  FileJson,
+  FolderOpen,
+  Info,
+  Keyboard,
+  Lightbulb,
+  MessageSquarePlus,
+  MonitorPlay,
+  Plus,
+  Rocket,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Trash2,
+  Type,
+  WandSparkles,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { QualityPanel } from "./components/QualityPanel.tsx";
+import { Modal } from "./components/Modal.tsx";
+import { ScenePlayer } from "./components/ScenePlayer.tsx";
+import { downloadScene, readProjects, writeProjects } from "./lib/projects.ts";
+import { createDemoScene } from "../shared/demo.ts";
+import { reviewScene } from "../shared/quality.ts";
+import { sceneSchema } from "../shared/scene.ts";
+import type { ChatMessage, ChatResponse, QualityReport, Scene } from "../shared/scene.ts";
+import type { Project, PublicConfig, ToastMessage } from "./types.ts";
+import "./styles.css";
+
+const WELCOME_PROMPT = "Create a 12-second animation about CreVid Studio";
+const GENERATION_STEPS = ["Reading your direction", "Storyboarding the beats", "Choreographing motion", "Running six quality gates"];
+const SUGGESTIONS = [
+  { icon: Rocket, title: "Launch a product", subtitle: "Bold, paced, conversion-ready", prompt: "Create a 12-second product launch for a creative app" },
+  { icon: Lightbulb, title: "Explain an idea", subtitle: "Turn complexity into clarity", prompt: "Explain how ideas become motion in three simple steps" },
+  { icon: Clapperboard, title: "Tell a story", subtitle: "Give curiosity a cinematic arc", prompt: "Make a cinematic story about curiosity" },
+  { icon: Type, title: "Create a title ident", subtitle: "Make a memorable opening frame", prompt: "Animate a bold title ident for CreVid" },
+];
+
+const STANDARDS = [
+  { title: "Timeline", text: "8–18 seconds, exact beat math, no keyframe overruns or unfinished endings." },
+  { title: "Safe composition", text: "Title-safe frames, readable hierarchy, and no colliding text at sampled frames." },
+  { title: "Purposeful motion", text: "Visible openings, intentional easing, movement in every beat, and no dead holds." },
+  { title: "Legibility", text: "Type at 28px or larger, concise copy, and text contrast of at least 4.5:1." },
+  { title: "Narration & captions", text: "Useful caption copy for every beat, with a clear beginning, development, and resolution." },
+  { title: "Render budget", text: "Deterministic vector scenes with at most eight elements and 56 keyframes per beat." },
+];
+
+type ModalName = "palette" | "standards" | "shortcuts" | "connection" | "library" | null;
+type CommandAction = { id: string; label: string; hint: string; icon: typeof Plus; run: () => void };
+
+const uid = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const message = (role: ChatMessage["role"], content: string, error = false): ChatMessage => ({
+  id: uid(),
+  role,
+  content,
+  createdAt: new Date().toISOString(),
+  error,
+});
+
+export default function App() {
+  const [config, setConfig] = useState<PublicConfig>({ mode: "demo", model: null, rules: "papermorph-core-v1", qualityGates: 6 });
+  const [projects, setProjects] = useState<Project[]>(() => readProjects());
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const [scene, setScene] = useState<Scene>(() => createDemoScene(WELCOME_PROMPT));
+  const [quality, setQuality] = useState<QualityReport>(() => reviewScene(createDemoScene(WELCOME_PROMPT)));
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [generationStep, setGenerationStep] = useState(0);
+  const [qualityChecking, setQualityChecking] = useState(false);
+  const [modal, setModal] = useState<ModalName>(null);
+  const [paletteQuery, setPaletteQuery] = useState("");
+  const [paletteIndex, setPaletteIndex] = useState(0);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const generationTimerRef = useRef<number | null>(null);
+  const generationIdRef = useRef(0);
+
+  const currentProject = projects.find((project) => project.id === currentProjectId);
+
+  function notify(text: string, type: ToastMessage["type"] = "success") {
+    setToast({ id: Date.now(), message: text, type });
+  }
+
+  function openModal(name: Exclude<ModalName, null>) {
+    if (name === "palette") {
+      setPaletteQuery("");
+      setPaletteIndex(0);
+    }
+    setModal(name);
+  }
+
+  function resetWorkspace() {
+    const nextScene = createDemoScene(WELCOME_PROMPT);
+    generationIdRef.current += 1;
+    abortRef.current?.abort();
+    if (generationTimerRef.current) window.clearInterval(generationTimerRef.current);
+    generationTimerRef.current = null;
+    abortRef.current = null;
+    setScene(nextScene);
+    setQuality(reviewScene(nextScene));
+    setMessages([]);
+    setCurrentProjectId(null);
+    setInput("");
+    setGenerating(false);
+    setModal(null);
+    notify("New motion workspace ready", "info");
+  }
+
+  function focusComposer() {
+    setModal(null);
+    window.setTimeout(() => composerRef.current?.focus(), 60);
+  }
+
+  function loadProject(project: Project) {
+    setCurrentProjectId(project.id);
+    setScene(project.scene);
+    setQuality(reviewScene(project.scene));
+    setMessages(project.messages);
+    setInput("");
+    setModal(null);
+    notify(`Opened “${project.title}”`, "info");
+  }
+
+  function deleteProject(id: string) {
+    const next = projects.filter((project) => project.id !== id);
+    setProjects(next);
+    writeProjects(next);
+    if (currentProjectId === id) resetWorkspace();
+    notify("Scene removed from this browser", "info");
+  }
+
+  function exportCurrent() {
+    downloadScene({ title: scene.title, scene, quality });
+    notify("Scene JSON and quality report exported");
+  }
+
+  async function runQuality() {
+    if (qualityChecking) return;
+    setQualityChecking(true);
+    try {
+      const response = await fetch("/api/quality", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scene }),
+      });
+      const data = (await response.json()) as { quality?: QualityReport; error?: string };
+      if (!data.quality) throw new Error(data.error || "Quality review failed");
+      setQuality(data.quality);
+      notify(
+        data.quality.status === "passed" ? `All ${data.quality.checks.length} quality gates passed` : "Quality issues need attention",
+        data.quality.status === "passed" ? "success" : "error",
+      );
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Quality review failed", "error");
+    } finally {
+      setQualityChecking(false);
+    }
+  }
+
+  async function sendMessage(promptOverride?: string) {
+    const content = (promptOverride ?? input).trim();
+    if (content.length < 2 || generating) return;
+    const userMessage = message("user", content);
+    const previousMessages = messages;
+    setMessages((current) => [...current, userMessage]);
+    setInput("");
+    setGenerating(true);
+    setGenerationStep(0);
+    const generationId = ++generationIdRef.current;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    generationTimerRef.current = window.setInterval(() => {
+      setGenerationStep((step) => Math.min(step + 1, GENERATION_STEPS.length - 1));
+    }, 750);
+
+    try {
+      const [response] = await Promise.all([
+        fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: content,
+            history: previousMessages.filter((item) => !item.error).slice(-6).map(({ role, content: text }) => ({ role, content: text })),
+          }),
+          signal: controller.signal,
+        }),
+        new Promise((resolve) => window.setTimeout(resolve, 900)),
+      ]);
+      if (generationId !== generationIdRef.current) return;
+      const data = (await response.json()) as Partial<ChatResponse> & { error?: string };
+      if (!response.ok) throw new Error(data.error || "CreVid could not generate this scene");
+      if (!data.scene || !data.reply) throw new Error("The server returned an incomplete scene");
+      const parsed = sceneSchema.safeParse(data.scene);
+      if (!parsed.success) throw new Error("The scene format did not pass validation");
+      const report = reviewScene(parsed.data);
+      if (report.status !== "passed") throw new Error("The scene did not pass all six quality gates");
+
+      const assistantMessage = message("assistant", data.reply);
+      const nextMessages = [...previousMessages, userMessage, assistantMessage];
+      const project: Project = {
+        id: uid(),
+        title: parsed.data.title,
+        prompt: content,
+        scene: parsed.data,
+        quality: report,
+        messages: nextMessages,
+        mode: data.mode === "live" ? "live" : "demo",
+        updatedAt: new Date().toISOString(),
+      };
+      const nextProjects = [project, ...projects.filter((item) => item.id !== project.id)].slice(0, 8);
+      setProjects(nextProjects);
+      writeProjects(nextProjects);
+      setCurrentProjectId(project.id);
+      setScene(parsed.data);
+      setQuality(report);
+      setMessages(nextMessages);
+      notify(`Scene ready · ${report.score}/100 quality`);
+    } catch (error) {
+      if (generationId !== generationIdRef.current) return;
+      const stopped = error instanceof DOMException && error.name === "AbortError";
+      const text = stopped
+        ? "Generation stopped. Your previous scene is still here."
+        : error instanceof Error ? error.message : "Something went wrong. Please try again.";
+      setMessages((current) => [...current, message("assistant", text, !stopped)]);
+      notify(stopped ? "Generation stopped" : text, stopped ? "info" : "error");
+    } finally {
+      if (generationId === generationIdRef.current) {
+        if (generationTimerRef.current) window.clearInterval(generationTimerRef.current);
+        generationTimerRef.current = null;
+        abortRef.current = null;
+        setGenerating(false);
+      }
+    }
+  }
+
+  const actions: CommandAction[] = [
+    { id: "new", label: "New animation", hint: "Start with a clean chat", icon: Plus, run: resetWorkspace },
+    { id: "focus", label: "Focus message composer", hint: "Describe your next scene", icon: MessageSquarePlus, run: focusComposer },
+    { id: "quality", label: "Re-run quality control", hint: "Validate the current scene on the server", icon: ShieldCheck, run: () => { setModal(null); void runQuality(); } },
+    { id: "export", label: "Export scene JSON", hint: "Include the scene and quality report", icon: FileJson, run: () => { setModal(null); exportCurrent(); } },
+    { id: "library", label: "Open scene library", hint: `${projects.length} saved in this browser`, icon: FolderOpen, run: () => openModal("library") },
+    { id: "standards", label: "Review quality standards", hint: "See all six enforced gates", icon: CheckCircle2, run: () => openModal("standards") },
+    { id: "shortcuts", label: "Keyboard shortcuts", hint: "Player and workspace controls", icon: Keyboard, run: () => openModal("shortcuts") },
+  ];
+
+  const filteredActions = useMemo(
+    () => actions.filter((action) => `${action.label} ${action.hint}`.toLowerCase().includes(paletteQuery.toLowerCase())),
+    [paletteQuery, projects.length, scene, quality],
+  );
+
+  useEffect(() => {
+    fetch("/api/config")
+      .then((response) => response.json() as Promise<PublicConfig>)
+      .then(setConfig)
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setModal((current) => current === "palette" ? null : "palette");
+        setPaletteQuery("");
+        setPaletteIndex(0);
+      } else if (event.key === "Escape") {
+        setModal(null);
+      } else if (event.key === "?" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
+        event.preventDefault();
+        openModal("shortcuts");
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, []);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, generating, generationStep]);
+
+  useEffect(() => {
+    const composer = composerRef.current;
+    if (composer) {
+      composer.style.height = "auto";
+      composer.style.height = `${Math.min(composer.scrollHeight, 132)}px`;
+    }
+  }, [input]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timeout = window.setTimeout(() => setToast(null), 3600);
+    return () => window.clearTimeout(timeout);
+  }, [toast]);
+
+  useEffect(() => () => {
+    if (generationTimerRef.current) window.clearInterval(generationTimerRef.current);
+    abortRef.current?.abort();
+  }, []);
+
+  useEffect(() => setPaletteIndex(0), [paletteQuery]);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void sendMessage();
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <button className="brand-button" onClick={resetWorkspace} aria-label="CreVid Studio home">
+          <img src="/assets/crevid-logo.png" alt="CreVid Studio" />
+        </button>
+        <button className="new-scene-button" onClick={resetWorkspace}>
+          <Plus size={17} /><span>New animation</span><span className="new-button-spark">✦</span>
+        </button>
+        <nav className="sidebar-nav" aria-label="Workspace">
+          <div className="nav-label">WORKSPACE</div>
+          <button className="nav-item active" onClick={focusComposer}><MessageSquarePlus size={17} /><span>Motion chat</span><span className="active-dot" /></button>
+          <button className="nav-item" onClick={() => openModal("library")}><FolderOpen size={17} /><span>Scene library</span><span className="nav-count">{projects.length}</span></button>
+          <button className="nav-item" onClick={() => openModal("standards")}><ShieldCheck size={17} /><span>Quality standards</span><ChevronRight size={14} className="nav-chevron" /></button>
+        </nav>
+        <div className="recent-section">
+          <div className="nav-label">RECENT SCENES</div>
+          {projects.length === 0 ? (
+            <p className="recent-empty">Your generated scenes<br />will appear here.</p>
+          ) : projects.slice(0, 4).map((project) => (
+            <button key={project.id} className={`recent-item ${currentProjectId === project.id ? "active" : ""}`} onClick={() => loadProject(project)} title={project.title}>
+              <span className="recent-icon"><Clapperboard size={14} /></span>
+              <span>{project.title}</span>
+            </button>
+          ))}
+        </div>
+        <div className="sidebar-bottom">
+          <button className="rules-card" onClick={() => openModal("standards")}>
+            <div className="rules-card-top"><span className="rules-icon"><WandSparkles size={16} /></span><span className="rules-status"><i /> RULES LOADED</span></div>
+            <strong>Papermorph direction</strong>
+            <p>Six quality gates are active on every scene.</p>
+            <span className="rules-link">View the standard <ChevronRight size={13} /></span>
+          </button>
+          <div className="workspace-profile">
+            <span className="profile-avatar"><Sparkles size={15} /></span>
+            <div><strong>CreVid workspace</strong><span>Saved in this browser</span></div>
+            <Settings2 size={15} />
+          </div>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumb">
+            <img className="mobile-brand" src="/assets/crevid-logo.png" alt="CreVid Studio" />
+            <span>Workspace</span><ChevronRight size={13} /><strong>{currentProject?.title || "Motion chat"}</strong>
+          </div>
+          <button className="command-trigger" onClick={() => openModal("palette")}>
+            <Search size={15} /><span>Search or jump to…</span><kbd>⌘ K</kbd>
+          </button>
+          <div className="topbar-actions">
+            <button className={`connection-status ${config.mode}`} onClick={() => openModal("connection")} title="AI connection settings">
+              <i />{config.mode === "live" ? config.model || "Live AI" : "Demo mode"}<ChevronRight size={12} />
+            </button>
+            <span className="topbar-divider" />
+            <button className="icon-button" onClick={() => openModal("shortcuts")} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Keyboard size={18} /></button>
+          </div>
+        </header>
+
+        <div className="workspace">
+          <section className="chat-panel" aria-label="CreVid motion chat">
+            <div className="chat-header">
+              <div><h2>Motion chat</h2><p>Describe it. We’ll direct it.</p></div>
+              <span className="rules-badge"><ShieldCheck size={13} /> Rules on</span>
+            </div>
+
+            <div className="messages-scroll">
+              {messages.length === 0 ? (
+                <div className="welcome">
+                  <div className="welcome-mark"><img src="/assets/crevid-mark.png" alt="" /></div>
+                  <div className="eyebrow welcome-eyebrow">CREVID MOTION AI</div>
+                  <h1>Give your idea<br /><em>motion.</em></h1>
+                  <p className="welcome-copy">Describe a scene. I’ll storyboard it, animate it, and hold every frame to a strict quality bar.</p>
+                  <div className="suggestion-grid">
+                    {SUGGESTIONS.map((suggestion) => (
+                      <button key={suggestion.title} className="suggestion-card" onClick={() => void sendMessage(suggestion.prompt)} disabled={generating}>
+                        <span className="suggestion-icon"><suggestion.icon size={17} /></span>
+                        <strong>{suggestion.title}</strong>
+                        <span>{suggestion.subtitle}</span>
+                        <ArrowUp size={13} className="suggestion-arrow" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="message-list">
+                  <div className="conversation-start"><span />TODAY<span /></div>
+                  {messages.map((item) => (
+                    <div key={item.id} className={`message-row ${item.role} ${item.error ? "message-error" : ""}`}>
+                      {item.role === "assistant" && <span className="message-avatar"><img src="/assets/crevid-mark.png" alt="" /></span>}
+                      <div className="message-content">
+                        <div className="message-meta">{item.role === "assistant" ? "CreVid" : "You"}<time>{new Date(item.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></div>
+                        <div className="message-bubble">{item.content}</div>
+                      </div>
+                    </div>
+                  ))}
+                  {generating && (
+                    <div className="message-row assistant generating-message">
+                      <span className="message-avatar"><img src="/assets/crevid-mark.png" alt="" /></span>
+                      <div className="message-content">
+                        <div className="message-meta">CreVid<span>DIRECTING</span></div>
+                        <div className="generation-card">
+                          <div className="generation-orbit"><span /><span /><span /></div>
+                          <div><strong>{GENERATION_STEPS[generationStep]}…</strong><p>Applying the Papermorph quality standard</p></div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+              )}
+            </div>
+
+            <div className="composer-area">
+              <form className={`composer ${generating ? "is-generating" : ""}`} onSubmit={submit}>
+                <textarea
+                  ref={composerRef}
+                  value={input}
+                  onChange={(event) => setInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      void sendMessage();
+                    }
+                  }}
+                  placeholder="Describe a scene, mood, or story…"
+                  aria-label="Describe your animation"
+                  rows={1}
+                  maxLength={2000}
+                  disabled={generating}
+                />
+                <div className="composer-toolbar">
+                  <div className="composer-tags">
+                    <span className="engine-chip"><Sparkles size={12} /> Papermorph</span>
+                    <span className="composer-mode">{config.mode === "live" ? config.model : "Demo director"}</span>
+                  </div>
+                  <div className="composer-actions">
+                    <span className="character-count">{input.length > 1800 ? `${input.length}/2000` : "↵ to send"}</span>
+                    <button
+                      type={generating ? "button" : "submit"}
+                      className="send-button"
+                      disabled={!generating && input.trim().length < 2}
+                      onClick={generating ? () => abortRef.current?.abort() : undefined}
+                      aria-label={generating ? "Stop generation" : "Send message"}
+                      title={generating ? "Stop generation" : "Send message"}
+                    >
+                      {generating ? <Square size={14} fill="currentColor" /> : <ArrowUp size={18} strokeWidth={2.5} />}
+                    </button>
+                  </div>
+                </div>
+              </form>
+              <div className="composer-footnote"><span>Shift + ↵ for a new line</span><span><ShieldCheck size={11} /> Server-validated</span></div>
+            </div>
+          </section>
+
+          <section className="studio-panel" aria-label="Live motion canvas">
+            <div className="studio-beams" aria-hidden="true" />
+            <div className="studio-header">
+              <div className="studio-heading">
+                <div className="eyebrow"><MonitorPlay size={13} /> LIVE CANVAS</div>
+                <h2>{scene.title}</h2>
+                <p>{scene.summary}</p>
+              </div>
+              <div className="studio-actions">
+                <button className="export-button" onClick={exportCurrent}><Download size={14} /><span>Export JSON</span></button>
+                <button className="icon-button" onClick={() => openModal("standards")} aria-label="View quality standards" title="Quality standards"><ShieldCheck size={17} /></button>
+              </div>
+            </div>
+            <ScenePlayer scene={scene} />
+            <div className="scene-meta">
+              <span><Clapperboard size={13} /> {scene.beats.length} beats</span>
+              <span>{scene.duration.toFixed(1)} sec</span>
+              <span>{scene.aspectRatio}</span>
+              <span className={quality.status === "passed" ? "validated" : "validation-failed"}>
+                {quality.status === "passed" ? <Check size={12} /> : <X size={12} />}
+                {quality.status === "passed" ? "Validated" : "Needs review"}
+              </span>
+            </div>
+            <QualityPanel report={quality} checking={qualityChecking} onRerun={() => void runQuality()} onShowStandards={() => openModal("standards")} />
+            <div className="player-hint"><Keyboard size={12} /> Space to play · ← → to seek · C for captions · F for fullscreen</div>
+          </section>
+        </div>
+      </main>
+
+      {modal === "palette" && (
+        <Modal title="Command palette" eyebrow="CREVID WORKSPACE" onClose={() => setModal(null)} className="command-modal">
+          <div className="command-search"><Search size={18} /><input value={paletteQuery} onChange={(event) => setPaletteQuery(event.target.value)} placeholder="Type a command…" aria-label="Search commands" onKeyDown={(event) => {
+            if (event.key === "ArrowDown") { event.preventDefault(); setPaletteIndex((index) => (index + 1) % Math.max(1, filteredActions.length)); }
+            if (event.key === "ArrowUp") { event.preventDefault(); setPaletteIndex((index) => (index - 1 + filteredActions.length) % Math.max(1, filteredActions.length)); }
+            if (event.key === "Enter" && filteredActions[paletteIndex]) { event.preventDefault(); filteredActions[paletteIndex].run(); }
+          }} /></div>
+          <div className="command-list">
+            {filteredActions.length === 0 ? <div className="command-empty">No matching commands</div> : filteredActions.map((action, index) => (
+              <button key={action.id} className={index === paletteIndex ? "selected" : ""} onMouseEnter={() => setPaletteIndex(index)} onClick={action.run}>
+                <span className="command-icon"><action.icon size={17} /></span>
+                <span><strong>{action.label}</strong><small>{action.hint}</small></span>
+                {index === paletteIndex && <kbd>↵</kbd>}
+              </button>
+            ))}
+          </div>
+          <div className="command-footer"><span>↑↓ Navigate</span><span>↵ Select</span><span>esc Close</span></div>
+        </Modal>
+      )}
+
+      {modal === "standards" && (
+        <Modal title="The CreVid quality standard" eyebrow="PAPERMORPH DIRECTION · V1" onClose={() => setModal(null)} className="standards-modal">
+          <p className="modal-intro">Every generated scene must pass all six gates before it reaches the canvas. A failed gate is returned for repair—not hidden behind a success badge.</p>
+          <div className="standards-grid">
+            {STANDARDS.map((standard, index) => <div className="standard-item" key={standard.title}><span>0{index + 1}</span><div><strong>{standard.title}</strong><p>{standard.text}</p></div></div>)}
+          </div>
+          <div className="modal-callout"><ShieldCheck size={18} /><div><strong>Alive. Composed. True. Smooth.</strong><p>Direction adapted from the supplied Papermorph animation kit, with deterministic SVG playback and reduced-motion support.</p></div></div>
+          <button className="primary-modal-button" onClick={() => { setModal(null); void runQuality(); }}><ShieldCheck size={16} /> Re-run checks on this scene</button>
+        </Modal>
+      )}
+
+      {modal === "shortcuts" && (
+        <Modal title="Keyboard shortcuts" eyebrow="MOVE AT THE SPEED OF THOUGHT" onClose={() => setModal(null)} className="shortcuts-modal">
+          <div className="shortcut-group"><h3>Workspace</h3>{[["Command palette", "⌘ / Ctrl + K"], ["This shortcut guide", "?"], ["Send message", "Enter"], ["New line", "Shift + Enter"], ["Close dialog", "Esc"]].map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}</div>
+          <div className="shortcut-group"><h3>Scene player <span>Focus the player first</span></h3>{[["Play / pause", "Space"], ["Seek backward / forward", "← / →"], ["Seek five seconds", "Shift + ← / →"], ["Restart", "Home"], ["Captions", "C"], ["Slower / faster", "< / >"], ["Fullscreen", "F"]].map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}</div>
+        </Modal>
+      )}
+
+      {modal === "connection" && (
+        <Modal title="AI connection" eyebrow="SERVER-SIDE PROVIDER" onClose={() => setModal(null)} className="connection-modal">
+          <div className={`connection-hero ${config.mode}`}>
+            <span>{config.mode === "live" ? <Sparkles size={22} /> : <WandSparkles size={22} />}</span>
+            <div><strong>{config.mode === "live" ? "Live AI connected" : "Demo director active"}</strong><p>{config.mode === "live" ? `Requests use ${config.model || "your configured model"} with automatic validation and one repair pass.` : "The app works now with deterministic local storyboards. Add a server-side key when you’re ready for live generation."}</p></div>
+          </div>
+          <div className="connection-steps">
+            <div><span>1</span><p>Copy <code>.env.example</code> to <code>.env</code> in the project root.</p></div>
+            <div><span>2</span><p>Add your OpenAI-compatible key, base URL, and model. Never put the key in React code.</p></div>
+            <div><span>3</span><p>Restart with <code>npm run dev</code>. The status changes to live automatically.</p></div>
+          </div>
+          <pre className="env-block"><code>OPENAI_API_KEY=your_server_side_key{`\n`}OPENAI_BASE_URL=https://api.openai.com/v1{`\n`}OPENAI_MODEL=gpt-4o-mini</code></pre>
+          <div className="security-note"><ShieldCheck size={16} /><p>The browser only calls relative <code>/api</code> routes. Your key stays on the server and is never written to localStorage.</p></div>
+        </Modal>
+      )}
+
+      {modal === "library" && (
+        <Modal title="Scene library" eyebrow="SAVED IN THIS BROWSER" onClose={() => setModal(null)} className="library-modal">
+          {projects.length === 0 ? (
+            <div className="library-empty"><span><FolderOpen size={26} /></span><h3>Your next scene belongs here</h3><p>Generate an animation and it will be saved locally for quick access.</p><button className="primary-modal-button" onClick={focusComposer}><Plus size={16} /> Create your first scene</button></div>
+          ) : (
+            <div className="library-list">
+              {projects.map((project) => <div className="library-item" key={project.id}>
+                <button className="library-open" onClick={() => loadProject(project)}>
+                  <span className="library-thumb"><Clapperboard size={19} /></span>
+                  <span><strong>{project.title}</strong><small>{new Date(project.updatedAt).toLocaleDateString()} · {project.scene.duration.toFixed(1)}s · {project.mode === "live" ? "Live AI" : "Demo"}</small></span>
+                  <span className="library-score"><Check size={12} /> {project.quality.score}</span>
+                </button>
+                <button className="icon-button delete-button" onClick={() => deleteProject(project.id)} aria-label={`Delete ${project.title}`} title="Delete scene"><Trash2 size={15} /></button>
+              </div>)}
+            </div>
+          )}
+          <p className="library-note"><Info size={13} /> Up to eight scenes are stored locally. Export JSON for a portable copy.</p>
+        </Modal>
+      )}
+
+      {toast && (
+        <div className={`toast ${toast.type}`} role="status" key={toast.id}>
+          {toast.type === "success" ? <CheckCircle2 size={17} /> : toast.type === "error" ? <CircleAlert size={17} /> : <Info size={17} />}
+          <span>{toast.message}</span>
+          <button onClick={() => setToast(null)} aria-label="Dismiss notification"><X size={14} /></button>
+        </div>
+      )}
+    </div>
+  );
+}

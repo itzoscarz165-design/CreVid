@@ -16,7 +16,8 @@ This command runs tests, TypeScript, the production build, and the dependency au
 2. `shared/quality.ts` is the quality-gate source of truth.
 3. `shared/demo.ts` must produce scenes that pass the same reviewer used by the server.
 4. `server/ai.ts` must describe the actual schema and quality rules to the provider.
-5. Tests, README, and this guide must be updated in the same change when behavior changes.
+5. `shared/providers.ts` and `docs/providers.md` must stay synchronized with the request adapters and documented compatibility.
+6. Tests, README, and this guide must be updated in the same change when behavior changes.
 
 Do not weaken a gate or delete a regression test merely to make a scene pass. Fix the scene or the reviewer’s incorrect measurement, then prove both the valid and invalid cases.
 
@@ -31,7 +32,9 @@ Do not weaken a gate or delete a regression test merely to make a scene pass. Fi
 
 ## Security and repository hygiene
 
-- API keys belong only in server environment variables. Never commit `.env`, log keys, or send them to React.
+- Never commit `.env` or `.crevid/`, log keys, return saved keys to React, or write them to browser storage. A transient key input may be sent only to the user’s own CreVid backend over a trusted local/same-origin connection.
+- UI-saved provider settings belong in the ignored `.crevid/provider.json`; environment variables take precedence. Test key non-disclosure, redaction, destination changes, and disconnect behavior whenever provider setup changes.
+- Remote provider URLs require HTTPS; loopback HTTP is allowed for local model servers. Preserve host and same-origin protections.
 - Downloaded Drive references belong in the ignored `google_drive/` directory. Temporary analysis belongs in ignored `.arena/`.
 - Do not commit the reference ZIP, Raycast video, browser binaries, screenshots used for analysis, or generated dependencies.
 - Only `public/assets/` brand derivatives and deliberate documentation artwork belong in Git.

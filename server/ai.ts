@@ -2,6 +2,9 @@ import { z } from "zod";
 import { assertSceneQuality, SceneQualityError } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
 import type { QualityReport, Scene } from "../shared/scene.ts";
+import { isLoopbackBaseURL } from "../shared/providers.ts";
+import { getProviderConfig, ProviderSetupError } from "./provider.ts";
+import type { ProviderConfig } from "./provider.ts";
 
 const responseSchema = z
   .object({
@@ -95,25 +98,60 @@ function errorDetail(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown validation error";
 }
 
-async function requestCompletion(messages: PromptMessage[]): Promise<string> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  const baseURL = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
-  if (!apiKey) throw new LiveAIError("No AI API key is configured", 503);
+interface CompletionOptions {
+  maxTokens: number;
+  temperature: number;
+  timeoutMs?: number;
+}
+
+function textContent(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => {
+      if (typeof part === "string") return part;
+      if (part && typeof part === "object" && "text" in part && typeof part.text === "string") return part.text;
+      return "";
+    }).join("");
+  }
+  return "";
+}
+
+function normalizedJSON(content: string): string {
+  return content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+}
+
+function safeProviderError(body: string, apiKey: string): string {
+  const redacted = apiKey ? body.split(apiKey).join("[redacted]") : body;
+  return redacted.replace(/[\r\n\t]+/g, " ").slice(0, 240);
+}
+
+async function requestCompletion(
+  config: ProviderConfig,
+  messages: PromptMessage[],
+  options: CompletionOptions,
+): Promise<string> {
+  if (!config.apiKey && !isLoopbackBaseURL(config.baseURL)) {
+    throw new LiveAIError("No AI API key is configured", 503);
+  }
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (config.apiKey) {
+    if (config.authStyle === "api-key") headers["api-key"] = config.apiKey;
+    else headers.Authorization = `Bearer ${config.apiKey}`;
+  }
 
   let response: Response;
   try {
-    response = await fetch(`${baseURL}/chat/completions`, {
+    response = await fetch(`${config.baseURL}/chat/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      headers,
       body: JSON.stringify({
-        model,
+        model: config.model,
         messages,
-        temperature: 0.4,
-        max_tokens: 3200,
+        temperature: options.temperature,
+        [config.tokenField]: options.maxTokens,
         response_format: { type: "json_object" },
       }),
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(options.timeoutMs || (isLoopbackBaseURL(config.baseURL) ? 120_000 : 45_000)),
     });
   } catch (error) {
     const message = error instanceof Error && error.name === "TimeoutError" ? "The AI provider timed out" : "The AI provider could not be reached";
@@ -121,28 +159,58 @@ async function requestCompletion(messages: PromptMessage[]): Promise<string> {
   }
 
   if (!response.ok) {
-    const body = (await response.text()).slice(0, 300);
-    throw new LiveAIError(`AI provider returned ${response.status}${body ? `: ${body}` : ""}`, response.status === 401 ? 401 : 502);
+    const body = safeProviderError(await response.text(), config.apiKey);
+    const status = response.status === 401 || response.status === 429 ? response.status : 502;
+    throw new LiveAIError(`AI provider returned ${response.status}${body ? `: ${body}` : ""}`, status);
   }
 
-  const payload = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-  const content = payload.choices?.[0]?.message?.content;
-  if (!content) throw new LiveAIError("The AI provider returned an empty response", 502);
+  let payload: { choices?: { message?: { content?: unknown } }[] };
+  try {
+    payload = await response.json() as typeof payload;
+  } catch {
+    throw new LiveAIError("The AI provider returned an invalid JSON envelope", 502);
+  }
+  const content = textContent(payload.choices?.[0]?.message?.content).trim();
+  if (!content) throw new LiveAIError("The AI provider returned an empty response. Check the model and token limit.", 502);
   return content;
 }
 
 function parseResponse(content: string): LiveResult {
-  const normalized = content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  const parsed = responseSchema.parse(JSON.parse(normalized));
+  const parsed = responseSchema.parse(JSON.parse(normalizedJSON(content)));
   const quality = assertSceneQuality(parsed.scene);
   return { reply: parsed.reply, scene: parsed.scene, quality };
 }
 
 export function hasLiveAI(): boolean {
-  return Boolean(process.env.OPENAI_API_KEY?.trim());
+  return Boolean(getProviderConfig());
 }
 
-export async function generateLiveScene(message: string, history: PromptMessage[]): Promise<LiveResult> {
+function requiredProvider(config?: ProviderConfig): ProviderConfig {
+  const resolved = config || getProviderConfig();
+  if (!resolved) throw new ProviderSetupError("No AI provider is configured. Open AI Connection to add one.", 503);
+  return resolved;
+}
+
+export async function testProviderConnection(config: ProviderConfig): Promise<{ provider: string; model: string }> {
+  const content = await requestCompletion(requiredProvider(config), [
+    { role: "system", content: "You are a connection test. Return only a valid JSON object." },
+    { role: "user", content: "Return exactly this JSON object: {\"ok\":true}" },
+  ], { maxTokens: 128, temperature: 0, timeoutMs: 30_000 });
+  try {
+    const parsed = JSON.parse(normalizedJSON(content)) as { ok?: unknown };
+    if (parsed.ok !== true) throw new Error("Unexpected response");
+  } catch {
+    throw new LiveAIError("The provider responded, but not with the expected JSON. Choose a model that supports JSON mode.", 502);
+  }
+  return { provider: config.providerName, model: config.model };
+}
+
+export async function generateLiveScene(
+  message: string,
+  history: PromptMessage[],
+  provider?: ProviderConfig,
+): Promise<LiveResult> {
+  const config = requiredProvider(provider);
   const messages: PromptMessage[] = [
     { role: "system", content: SYSTEM_PROMPT },
     ...history.slice(-6).map((item) => ({ role: item.role, content: item.content.slice(0, 2000) })),
@@ -153,7 +221,7 @@ export async function generateLiveScene(message: string, history: PromptMessage[
   let lastQuality: QualityReport | undefined;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const content = await requestCompletion(messages);
+      const content = await requestCompletion(config, messages, { maxTokens: 3200, temperature: 0.4 });
       const result = parseResponse(content);
       return result;
     } catch (error) {

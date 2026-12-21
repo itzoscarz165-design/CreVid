@@ -2,23 +2,27 @@ import { clamp, sampleTransform } from "../../shared/motion.ts";
 import { reviewScene } from "../../shared/quality.ts";
 import { sceneSchema } from "../../shared/scene.ts";
 import type { Element, Scene } from "../../shared/scene.ts";
+import { encodeNarrationTrack, selectNarrationAudioConfig } from "./audioExport.ts";
+import type { AudioChunkSink, NarrationAudioCodec, NarrationAudioEncoderConfig } from "./audioExport.ts";
+import { NARRATION_SAMPLE_RATE } from "./narrationAudio.ts";
 
 export const VIDEO_FORMATS = [
-  { id: "mp4", label: "MP4", detail: "H.264 · exact frame timing" },
-  { id: "webm", label: "WebM", detail: "VP8/VP9 · exact 720p30 frames" },
+  { id: "mp4", label: "MP4", detail: "H.264 · 720p/1080p · 30/60 fps" },
+  { id: "webm", label: "WebM", detail: "VP8/VP9 · 720p/1080p · 30/60 fps" },
 ] as const;
 
 export type VideoFormat = (typeof VIDEO_FORMATS)[number]["id"];
 export type VideoResolution = 720 | 1080;
 export type VideoFps = 30 | 60;
 
-export type VideoExportStage = "preparing" | "rendering" | "finalizing";
+export type VideoExportStage = "preparing" | "narration" | "audio" | "rendering" | "finalizing";
 
 export interface VideoExportOptions {
   format: VideoFormat;
   resolution: VideoResolution;
   fps: VideoFps;
   captions: boolean;
+  audioSamples?: Float32Array;
   signal?: AbortSignal;
   onProgress?: (progress: number) => void;
   onStage?: (stage: VideoExportStage) => void;
@@ -34,6 +38,7 @@ export interface VideoExportResult {
   fps: VideoFps;
   duration: number;
   frameCount: number;
+  audioCodec: NarrationAudioCodec | null;
 }
 
 export interface VideoExportSupport {
@@ -133,9 +138,11 @@ export function getVideoExportSupport(): VideoExportSupport {
   };
 }
 
-/** WebM stays at 720p30 for broad compatibility; both encoders stream compressed chunks. */
+/** Both containers offer the same timeline settings; actual codec support is checked asynchronously. */
 export function supportsVideoSettings(format: VideoFormat, resolution: VideoResolution, fps: VideoFps): boolean {
-  return format === "mp4" || (resolution === 720 && fps === 30);
+  return (format === "mp4" || format === "webm")
+    && (resolution === 720 || resolution === 1080)
+    && (fps === 30 || fps === 60);
 }
 
 export function videoFrameCount(scene: Scene, fps: VideoFps): number {
@@ -445,7 +452,8 @@ async function writeFrames(
     drawSceneFrame(context, scene, time, width, height, options.captions);
     await writeFrame(index);
     throwIfCancelled(options.signal);
-    options.onProgress?.(((index + 1) / frameCount) * 0.95);
+    const progressStart = options.audioSamples ? 0.05 : 0;
+    options.onProgress?.(progressStart + ((index + 1) / frameCount) * (0.95 - progressStart));
     // Yield so progress, cancellation, and encoder backpressure stay responsive.
     await yieldToBrowser();
   }
@@ -458,29 +466,36 @@ async function beginFinalizing(options: VideoExportOptions): Promise<void> {
   throwIfCancelled(options.signal);
 }
 
-interface EncodedVideoSink {
+interface EncodedMediaSink extends AudioChunkSink {
   addChunk(chunk: EncodedVideoChunk, meta?: EncodedVideoChunkMetadata): void;
   finish(durationSeconds: number): ArrayBuffer;
 }
 
-async function createVideoSink(
+async function createMediaSink(
   format: VideoFormat,
   config: VideoEncoderConfig,
+  audioConfig: NarrationAudioEncoderConfig | null,
   width: number,
   height: number,
   fps: VideoFps,
-): Promise<EncodedVideoSink> {
+): Promise<EncodedMediaSink> {
   if (format === "mp4") {
     const { ArrayBufferTarget, Muxer } = await import("mp4-muxer");
     const muxer = new Muxer({
       target: new ArrayBufferTarget(),
       // Keep the fine-grained default timescale so a short final frame retains its exact duration.
       video: { codec: "avc", width, height },
+      audio: audioConfig ? {
+        codec: audioConfig.muxerCodec,
+        numberOfChannels: 1,
+        sampleRate: NARRATION_SAMPLE_RATE,
+      } : undefined,
       fastStart: "in-memory",
       firstTimestampBehavior: "strict",
     });
     return {
       addChunk: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+      addAudioChunk: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
       finish: () => {
         muxer.finalize();
         return muxer.target.buffer;
@@ -488,6 +503,9 @@ async function createVideoSink(
     };
   }
 
+  if (audioConfig && audioConfig.muxerCodec !== "opus") {
+    throw new Error("WebM narration requires Opus audio support");
+  }
   const { ArrayBufferTarget, Muxer } = await import("webm-muxer");
   const muxer = new Muxer({
     target: new ArrayBufferTarget(),
@@ -498,10 +516,16 @@ async function createVideoSink(
       frameRate: fps,
       alpha: false,
     },
+    audio: audioConfig ? {
+      codec: "A_OPUS",
+      numberOfChannels: 1,
+      sampleRate: NARRATION_SAMPLE_RATE,
+    } : undefined,
     firstTimestampBehavior: "strict",
   });
   return {
     addChunk: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    addAudioChunk: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
     finish: (durationSeconds) => {
       muxer.finalize();
       const buffer = muxer.target.buffer;
@@ -518,17 +542,39 @@ async function renderWebCodecs(
   context: CanvasRenderingContext2D,
   width: number,
   height: number,
-): Promise<Blob> {
+): Promise<{ blob: Blob; audioCodec: NarrationAudioCodec | null }> {
   const config = options.format === "mp4"
     ? await selectMp4EncoderConfig(options.resolution, options.fps)
     : await selectWebmEncoderConfig(options.resolution, options.fps);
   throwIfCancelled(options.signal);
   if (!config) {
     const format = options.format === "mp4" ? "MP4" : "WebM";
-    const alternative = options.format === "mp4" ? " Choose WebM 720p30 or another MP4 setting." : " Choose MP4 instead.";
-    throw new Error(`This browser cannot encode ${format} at ${width}×${height}/${options.fps} fps.${alternative}`);
+    throw new Error(`This browser cannot encode ${format} at ${width}×${height}/${options.fps} fps. Choose another setting or container.`);
   }
-  const sink = await createVideoSink(options.format, config, width, height, options.fps);
+  const audioConfig = options.audioSamples
+    ? await selectNarrationAudioConfig(options.format)
+    : null;
+  throwIfCancelled(options.signal);
+  if (options.audioSamples && !audioConfig) {
+    throw new Error(`This browser cannot encode narration audio in ${options.format === "mp4" ? "MP4" : "WebM"}. Choose silent export or another browser.`);
+  }
+  if (options.audioSamples && options.audioSamples.length !== Math.round(scene.duration * NARRATION_SAMPLE_RATE)) {
+    throw new Error("Narration samples do not match the exact scene duration");
+  }
+  const sink = await createMediaSink(options.format, config, audioConfig, width, height, options.fps);
+  throwIfCancelled(options.signal);
+  let audioCodec: NarrationAudioCodec | null = null;
+  if (options.audioSamples && audioConfig) {
+    options.onStage?.("audio");
+    audioCodec = await encodeNarrationTrack(
+      options.audioSamples,
+      scene.duration,
+      audioConfig,
+      sink,
+      options.signal,
+      (progress) => options.onProgress?.(progress * 0.05),
+    );
+  }
   throwIfCancelled(options.signal);
   let encoderError: Error | null = null;
   const encoder = new VideoEncoder({
@@ -569,7 +615,8 @@ async function renderWebCodecs(
     throwIfCancelled(options.signal);
     throwIfEncoderFailed();
     const data = sink.finish(scene.duration);
-    return new Blob([data], { type: options.format === "mp4" ? "video/mp4" : "video/webm" });
+    const blob = new Blob([data], { type: options.format === "mp4" ? "video/mp4" : "video/webm" });
+    return { blob, audioCodec };
   } finally {
     if (encoder.state !== "closed") {
       try {
@@ -585,7 +632,7 @@ async function renderWebCodecs(
 export async function renderSceneVideo(scene: Scene, options: VideoExportOptions): Promise<VideoExportResult> {
   scene = assertVideoExportScene(scene);
   if (!supportsVideoSettings(options.format, options.resolution, options.fps)) {
-    throw new Error("WebM export is offered at 1280×720 and 30 fps. Choose MP4 for higher settings.");
+    throw new Error("Choose 720p or 1080p at 30 or 60 fps for MP4 or WebM export.");
   }
   const support = getVideoExportSupport();
   if (!support.formats[options.format]) {
@@ -609,12 +656,14 @@ export async function renderSceneVideo(scene: Scene, options: VideoExportOptions
   }
 
   try {
-    const blob = await renderWebCodecs(scene, options, canvas, context, width, height);
+    const rendered = await renderWebCodecs(scene, options, canvas, context, width, height);
+    const blob = rendered.blob;
     throwIfCancelled(options.signal);
     if (blob.size === 0) throw new Error("The local encoder produced an empty video");
     options.onProgress?.(1);
     return {
       blob,
+      audioCodec: rendered.audioCodec,
       fileName: createVideoFileName(scene.title, options.format),
       format: options.format,
       mimeType: blob.type || (options.format === "mp4" ? "video/mp4" : "video/webm"),

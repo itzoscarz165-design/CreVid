@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CircleAlert,
   Clapperboard,
+  Cloud,
   Download,
   FileJson,
   FolderOpen,
@@ -12,6 +13,7 @@ import {
   Keyboard,
   Lightbulb,
   MessageSquarePlus,
+  Mic2,
   MonitorPlay,
   Plus,
   Rocket,
@@ -25,19 +27,25 @@ import {
   WandSparkles,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { QualityPanel } from "./components/QualityPanel.tsx";
+import { AccountModal } from "./components/AccountModal.tsx";
 import { ConnectionModal } from "./components/ConnectionModal.tsx";
+import { NarrationModal } from "./components/NarrationModal.tsx";
 import { ExportModal } from "./components/ExportModal.tsx";
 import { Modal } from "./components/Modal.tsx";
 import { ScenePlayer } from "./components/ScenePlayer.tsx";
-import { downloadScene, readProjects, writeProjects } from "./lib/projects.ts";
+import { downloadScene, readProjects, readProjectTombstones, writeProjects, writeProjectTombstones } from "./lib/projects.ts";
+import { onCloudAuthStateChange, syncCloudLibrary } from "./lib/cloudSync.ts";
 import { createDemoScene } from "../shared/demo.ts";
 import { reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
+import { EMPTY_NARRATION_CONFIG } from "../shared/narration.ts";
+import { EMPTY_CLOUD_CONFIG } from "../shared/cloud.ts";
+import type { CloudUser } from "../shared/cloud.ts";
 import type { ChatMessage, ChatResponse, QualityReport, Scene } from "../shared/scene.ts";
-import type { Project, PublicConfig, ToastMessage } from "./types.ts";
+import type { Project, ProjectTombstone, PublicConfig, ToastMessage } from "./types.ts";
 import "./styles.css";
 
 const WELCOME_PROMPT = "Create a 12-second animation about CreVid Studio";
@@ -58,7 +66,7 @@ const STANDARDS = [
   { title: "Render budget", text: "Deterministic vector scenes with at most eight elements and 56 keyframes per beat." },
 ];
 
-type ModalName = "palette" | "standards" | "shortcuts" | "connection" | "library" | "export" | null;
+type ModalName = "palette" | "standards" | "shortcuts" | "connection" | "narration" | "account" | "library" | "export" | null;
 type CommandAction = { id: string; label: string; hint: string; icon: typeof Plus; run: () => void };
 
 const uid = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -84,8 +92,12 @@ export default function App() {
     tokenField: "max_tokens",
     rules: "papermorph-core-v1",
     qualityGates: 6,
+    narration: { ...EMPTY_NARRATION_CONFIG },
+    cloud: { ...EMPTY_CLOUD_CONFIG },
   });
   const [projects, setProjects] = useState<Project[]>(() => readProjects());
+  const [tombstones, setTombstones] = useState<ProjectTombstone[]>(() => readProjectTombstones());
+  const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
   const [scene, setScene] = useState<Scene>(() => createDemoScene(WELCOME_PROMPT));
   const [quality, setQuality] = useState<QualityReport>(() => reviewScene(createDemoScene(WELCOME_PROMPT)));
@@ -118,7 +130,7 @@ export default function App() {
     setModal(name);
   }
 
-  function resetWorkspace() {
+  function resetWorkspace(notifyUser = true) {
     const nextScene = createDemoScene(WELCOME_PROMPT);
     generationIdRef.current += 1;
     abortRef.current?.abort();
@@ -132,7 +144,7 @@ export default function App() {
     setInput("");
     setGenerating(false);
     setModal(null);
-    notify("New motion workspace ready", "info");
+    if (notifyUser) notify("New motion workspace ready", "info");
   }
 
   function focusComposer() {
@@ -152,10 +164,38 @@ export default function App() {
 
   function deleteProject(id: string) {
     const next = projects.filter((project) => project.id !== id);
+    const nextTombstones = [...tombstones.filter((item) => item.id !== id), { id, deletedAt: new Date().toISOString() }]
+      .sort((left, right) => Date.parse(right.deletedAt) - Date.parse(left.deletedAt) || left.id.localeCompare(right.id))
+      .slice(0, 200);
+    const projectsSaved = writeProjects(next);
+    const tombstonesSaved = writeProjectTombstones(nextTombstones);
     setProjects(next);
-    writeProjects(next);
-    if (currentProjectId === id) resetWorkspace();
-    notify("Scene removed from this browser", "info");
+    setTombstones(nextTombstones);
+    if (currentProjectId === id) resetWorkspace(false);
+    if (!projectsSaved || !tombstonesSaved) {
+      notify("Scene removed for this tab, but browser storage could not save the deletion", "error");
+    } else {
+      notify(cloudUser ? "Scene removed locally · Sync to share the deletion" : "Scene removed from this browser", "info");
+    }
+  }
+
+  async function synchronizeLibrary(): Promise<number> {
+    const plan = await syncCloudLibrary(config.cloud, projects, tombstones);
+    // The adapter resolves only after all requested cloud writes finish. Persist the exact merged plan locally.
+    const projectsSaved = writeProjects(plan.projects);
+    const tombstonesSaved = writeProjectTombstones(plan.tombstones);
+    setProjects(plan.projects);
+    setTombstones(plan.tombstones);
+    if (!projectsSaved || !tombstonesSaved) {
+      throw new Error("Cloud requests finished, but browser storage could not save the complete merged library. This tab shows the merged state; a reload may restore older data. Free storage and rerun sync.");
+    }
+    if (currentProjectId && !plan.projects.some((project) => project.id === currentProjectId)) {
+      resetWorkspace(false);
+      notify("Cloud sync complete · Open scene removed; workspace reset", "info");
+    } else {
+      notify("Cloud library synchronized");
+    }
+    return plan.projects.length;
   }
 
   function exportCurrent() {
@@ -272,11 +312,12 @@ export default function App() {
     { id: "standards", label: "Review quality standards", hint: "See all six enforced gates", icon: CheckCircle2, run: () => openModal("standards") },
     { id: "shortcuts", label: "Keyboard shortcuts", hint: "Player and workspace controls", icon: Keyboard, run: () => openModal("shortcuts") },
     { id: "connection", label: "AI connection settings", hint: "Connect a local provider or manage your saved key", icon: Settings2, run: () => openModal("connection") },
+    { id: "narration", label: "AI narration settings", hint: "Connect a separate text-to-speech provider", icon: Mic2, run: () => openModal("narration") },
+    { id: "account", label: "Account & cloud library", hint: cloudUser ? `Signed in as ${cloudUser.email}` : "Optional Supabase sign-in and manual synchronization", icon: Cloud, run: () => openModal("account") },
   ];
 
-  const filteredActions = useMemo(
-    () => actions.filter((action) => `${action.label} ${action.hint}`.toLowerCase().includes(paletteQuery.toLowerCase())),
-    [paletteQuery, projects.length, scene, quality],
+  const filteredActions = actions.filter((action) =>
+    `${action.label} ${action.hint}`.toLowerCase().includes(paletteQuery.toLowerCase()),
   );
 
   useEffect(() => {
@@ -287,13 +328,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!config.cloud.configured) {
+      setCloudUser(null);
+      return;
+    }
+    let active = true;
+    setCloudUser(null);
+    // Supabase emits INITIAL_SESSION after recovering storage, then subsequent auth events.
+    // A single subscription avoids racing a separate getSession() against that initial event.
+    const unsubscribe = onCloudAuthStateChange(config.cloud, (user) => { if (active) setCloudUser(user); });
+    return () => { active = false; unsubscribe(); };
+  }, [config.cloud.configured, config.cloud.url, config.cloud.publishableKey]);
+
+  useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setModal((current) => current === "palette" ? null : "palette");
         setPaletteQuery("");
         setPaletteIndex(0);
-      } else if (event.key === "Escape" && !document.querySelector(".provider-form[data-busy='true'], .export-form[data-busy='true']")) {
+      } else if (event.key === "Escape" && !document.querySelector(".provider-form[data-busy='true'], .narration-form[data-busy='true'], .export-form[data-busy='true'], .account-modal [data-busy='true']")) {
         setModal(null);
       } else if (event.key === "?" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement) && !(event.target instanceof HTMLSelectElement)) {
         event.preventDefault();
@@ -337,10 +391,10 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <button className="brand-button" onClick={resetWorkspace} aria-label="CreVid Studio home">
+        <button className="brand-button" onClick={() => resetWorkspace()} aria-label="CreVid Studio home">
           <img src="/assets/crevid-logo.png" alt="CreVid Studio" />
         </button>
-        <button className="new-scene-button" onClick={resetWorkspace}>
+        <button className="new-scene-button" onClick={() => resetWorkspace()}>
           <Plus size={17} /><span>New animation</span><span className="new-button-spark">✦</span>
         </button>
         <nav className="sidebar-nav" aria-label="Workspace">
@@ -560,7 +614,9 @@ export default function App() {
         <ExportModal
           scene={scene}
           quality={quality}
+          narrationConfig={config.narration}
           onClose={() => setModal(null)}
+          onOpenNarration={() => openModal("narration")}
           onExportJson={exportCurrent}
           notify={notify}
         />
@@ -569,14 +625,42 @@ export default function App() {
       {modal === "connection" && (
         <ConnectionModal
           config={config}
+          cloudUser={cloudUser}
+          onClose={() => setModal(null)}
+          onConfigChange={setConfig}
+          onOpenNarration={() => openModal("narration")}
+          notify={notify}
+        />
+      )}
+
+      {modal === "narration" && (
+        <NarrationModal
+          config={config}
+          cloudUser={cloudUser}
           onClose={() => setModal(null)}
           onConfigChange={setConfig}
           notify={notify}
         />
       )}
 
+      {modal === "account" && (
+        <AccountModal
+          config={config}
+          user={cloudUser}
+          projectCount={projects.length}
+          onUserChange={setCloudUser}
+          onSync={synchronizeLibrary}
+          onClose={() => setModal(null)}
+          notify={notify}
+        />
+      )}
+
       {modal === "library" && (
-        <Modal title="Scene library" eyebrow="SAVED IN THIS BROWSER" onClose={() => setModal(null)} className="library-modal">
+        <Modal title="Scene library" eyebrow={cloudUser ? `LOCAL + CLOUD · ${cloudUser.email}` : "SAVED IN THIS BROWSER"} onClose={() => setModal(null)} className="library-modal">
+          <div className="library-toolbar">
+            <span><Cloud size={14} /> {cloudUser ? "Account connected · sync is manual" : "Local mode · cloud sync is optional"}</span>
+            <button className="secondary-modal-button" onClick={() => openModal("account")}><Cloud size={14} /> {cloudUser ? "Sync account" : "Set up cloud"}</button>
+          </div>
           {projects.length === 0 ? (
             <div className="library-empty"><span><FolderOpen size={26} /></span><h3>Your next scene belongs here</h3><p>Generate an animation and it will be saved locally for quick access.</p><button className="primary-modal-button" onClick={focusComposer}><Plus size={16} /> Create your first scene</button></div>
           ) : (
@@ -591,7 +675,7 @@ export default function App() {
               </div>)}
             </div>
           )}
-          <p className="library-note"><Info size={13} /> Up to eight scenes are stored locally. Export video or JSON for a portable copy.</p>
+          <p className="library-note"><Info size={13} /> Up to eight scenes are stored locally. Deletions are remembered for cloud sync. Export video or JSON for a portable copy.</p>
         </Modal>
       )}
 

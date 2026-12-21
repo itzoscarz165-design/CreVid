@@ -6,13 +6,18 @@ import {
   Film,
   Info,
   Loader2,
+  Mic2,
   ShieldCheck,
   Square,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { QualityReport, Scene } from "../../shared/scene.ts";
+import type { NarrationPublicConfig } from "../../shared/narration.ts";
 import type { ToastMessage } from "../types.ts";
+import { requestAndMixNarration } from "../lib/narrationAudio.ts";
+import { selectNarrationAudioConfig } from "../lib/audioExport.ts";
+import type { NarrationAudioCodec } from "../lib/audioExport.ts";
 import {
   downloadBlob,
   formatFileSize,
@@ -35,19 +40,32 @@ import { Modal } from "./Modal.tsx";
 interface ExportModalProps {
   scene: Scene;
   quality: QualityReport;
+  narrationConfig: NarrationPublicConfig;
   onClose: () => void;
+  onOpenNarration: () => void;
   onExportJson: () => void;
   notify: (text: string, type?: ToastMessage["type"]) => void;
 }
 
 type CompletedExport = VideoExportResult & { url: string };
 
-export function ExportModal({ scene, quality, onClose, onExportJson, notify }: ExportModalProps) {
+const STAGE_LABELS: Record<VideoExportStage, string> = {
+  preparing: "Preparing encoder…",
+  narration: "Synthesizing and aligning narration…",
+  audio: "Encoding narration audio…",
+  rendering: "Rendering frames…",
+  finalizing: "Finalizing video…",
+};
+
+export function ExportModal({ scene, quality, narrationConfig, onClose, onOpenNarration, onExportJson, notify }: ExportModalProps) {
   const support = useMemo(() => getVideoExportSupport(), []);
   const [format, setFormat] = useState<VideoFormat>(() => support.formats.mp4 ? "mp4" : "webm");
   const [resolution, setResolution] = useState<VideoResolution>(720);
   const [fps, setFps] = useState<VideoFps>(30);
   const [captions, setCaptions] = useState(true);
+  const [narration, setNarration] = useState(false);
+  const [audioSupport, setAudioSupport] = useState<"idle" | "checking" | "supported" | "unsupported">("idle");
+  const [audioCodec, setAudioCodec] = useState<NarrationAudioCodec | null>(null);
   const [busy, setBusy] = useState(false);
   const [cancelRequested, setCancelRequested] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -63,7 +81,8 @@ export function ExportModal({ scene, quality, onClose, onExportJson, notify }: E
   const selectedMimeType = support.formats[format];
   const anyFormatSupported = Boolean(support.formats.mp4 || support.formats.webm);
   const canExport = quality.status === "passed" && Boolean(selectedMimeType)
-    && supportsVideoSettings(format, resolution, fps) && !busy;
+    && supportsVideoSettings(format, resolution, fps) && !busy
+    && (!narration || (narrationConfig.configured && audioSupport === "supported"));
 
   useEffect(() => {
     mountedRef.current = true;
@@ -73,6 +92,25 @@ export function ExportModal({ scene, quality, onClose, onExportJson, notify }: E
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!narration) {
+      setAudioSupport("idle");
+      setAudioCodec(null);
+      return () => { active = false; };
+    }
+    setAudioSupport("checking");
+    setAudioCodec(null);
+    void selectNarrationAudioConfig(format).then((config) => {
+      if (!active) return;
+      setAudioCodec(config?.muxerCodec || null);
+      setAudioSupport(config ? "supported" : "unsupported");
+    }).catch(() => {
+      if (active) setAudioSupport("unsupported");
+    });
+    return () => { active = false; };
+  }, [format, narration]);
 
   useEffect(() => {
     if (busy) cancelRef.current?.focus();
@@ -89,30 +127,32 @@ export function ExportModal({ scene, quality, onClose, onExportJson, notify }: E
   function changeFormat(nextFormat: VideoFormat) {
     clearPreview();
     setFormat(nextFormat);
-    if (nextFormat === "webm") {
-      setResolution(720);
-      setFps(30);
-    }
     setError(null);
   }
 
   async function startExport() {
     if (busy || quality.status !== "passed" || !selectedMimeType || !supportsVideoSettings(format, resolution, fps)) return;
+    if (narration && (!narrationConfig.configured || audioSupport !== "supported")) return;
     const controller = new AbortController();
     controllerRef.current = controller;
     clearPreview();
     setBusy(true);
     setCancelRequested(false);
-    setProgress(0);
-    setStage("preparing");
+    setProgress(narration ? 0.01 : 0);
+    setStage(narration ? "narration" : "preparing");
     setError(null);
 
     try {
+      const audioSamples = narration
+        ? await requestAndMixNarration(scene, controller.signal)
+        : undefined;
+      if (controller.signal.aborted) return;
       const exported = await renderSceneVideo(scene, {
         format,
         resolution,
         fps,
         captions,
+        audioSamples,
         signal: controller.signal,
         onProgress: (value) => {
           if (mountedRef.current && !controller.signal.aborted) setProgress(value);
@@ -126,7 +166,7 @@ export function ExportModal({ scene, quality, onClose, onExportJson, notify }: E
       previewUrlRef.current = url;
       setResult({ ...exported, url });
       downloadBlob(exported.blob, exported.fileName);
-      notify(`${exported.format.toUpperCase()} video ready · ${formatFileSize(exported.blob.size)}`, "success");
+      notify(`${exported.format.toUpperCase()} ${exported.audioCodec ? "narrated" : "silent"} video ready · ${formatFileSize(exported.blob.size)}`, "success");
     } catch (caught) {
       if (!mountedRef.current) return;
       if (isVideoExportCancelled(caught)) {
@@ -164,7 +204,7 @@ export function ExportModal({ scene, quality, onClose, onExportJson, notify }: E
       closeDisabled={busy}
       className="export-modal"
     >
-      <p className="modal-intro">Render the validated scene on this device. Your footage never leaves your browser and no AI provider request is made.</p>
+      <p className="modal-intro">Render the validated scene on this device. Video frames never leave your browser. Silent export makes no AI request; optional narration sends only the approved beat captions to your separately configured TTS provider.</p>
 
       <div className={`export-quality ${quality.status === "passed" ? "passed" : "failed"}`}>
         {quality.status === "passed" ? <ShieldCheck size={17} /> : <CircleAlert size={17} />}
@@ -212,14 +252,14 @@ export function ExportModal({ scene, quality, onClose, onExportJson, notify }: E
             <span>Resolution</span>
             <select id="export-resolution" value={resolution} onChange={(event) => { clearPreview(); setResolution(Number(event.target.value) as VideoResolution); }} disabled={busy}>
               <option value={720}>1280 × 720 · HD</option>
-              <option value={1080} disabled={format === "webm"}>1920 × 1080 · Full HD (MP4 only)</option>
+              <option value={1080}>1920 × 1080 · Full HD</option>
             </select>
           </label>
           <label className="export-field" htmlFor="export-fps">
             <span>Frame rate</span>
             <select id="export-fps" value={fps} onChange={(event) => { clearPreview(); setFps(Number(event.target.value) as VideoFps); }} disabled={busy}>
               <option value={30}>30 fps</option>
-              <option value={60} disabled={format === "webm"}>60 fps (MP4 only)</option>
+              <option value={60}>60 fps</option>
             </select>
           </label>
         </div>
@@ -229,20 +269,31 @@ export function ExportModal({ scene, quality, onClose, onExportJson, notify }: E
           <span><strong>Include captions in the video</strong><small>Burn in the current beat’s narration as on-screen text.</small></span>
         </label>
 
+        <div className="export-narration-option">
+          <label className="export-caption-toggle">
+            <input type="checkbox" checked={narration} onChange={(event) => { clearPreview(); setNarration(event.target.checked); setError(null); }} disabled={busy || !narrationConfig.configured} />
+            <span><strong>Include AI-generated narration</strong><small>{narrationConfig.configured ? `${narrationConfig.providerName || "Narration provider"} · ${narrationConfig.model || "configured model"} · separate key · provider charges may apply.` : "Optional. Connect a separate text-to-speech key first; silent export remains free of AI requests."}</small></span>
+          </label>
+          {!narrationConfig.configured && <button type="button" className="text-button export-narration-setup" onClick={onOpenNarration} disabled={busy}><Mic2 size={13} /> Set up narration</button>}
+          {narration && audioSupport === "checking" && <p className="export-audio-support" role="status"><Loader2 size={12} className="spin" /> Checking {formatLabel} audio encoder support…</p>}
+          {narration && audioSupport === "supported" && <p className="export-audio-support supported"><CheckCircle2 size={12} /> {audioCodec?.toUpperCase()} audio is supported here. Clips are aligned to beat boundaries; overrun beyond 2× stops honestly.</p>}
+          {narration && audioSupport === "unsupported" && <p className="export-audio-support error" role="alert"><CircleAlert size={12} /> This browser cannot encode narration in {formatLabel}. Choose silent export or another browser.</p>}
+        </div>
+
         <div className="export-spec" aria-label="Export specifications">
           <span>{scene.duration.toFixed(1)} sec</span><i />
           <span>{dimensions.width} × {dimensions.height}</span><i />
           <span>{fps} fps</span><i />
-          <span>Silent video</span>
+          <span>{narration ? `AI narration · ${audioCodec?.toUpperCase() || "checking"}` : "Silent video"}</span>
         </div>
 
         {busy && (
           <div className="export-progress" role="status" aria-live="polite">
-            <div className="export-progress-label"><span><Loader2 size={13} className="spin" /> {stage === "preparing" ? "Preparing encoder…" : stage === "finalizing" ? "Finalizing video…" : "Rendering frames…"}</span><strong>{Math.round(progress * 100)}%</strong></div>
+            <div className="export-progress-label"><span><Loader2 size={13} className="spin" /> {STAGE_LABELS[stage]}</span><strong>{Math.round(progress * 100)}%</strong></div>
             <div className="export-progress-track" role="progressbar" aria-label="Video export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
               <span style={{ width: `${Math.max(2, progress * 100)}%` }} />
             </div>
-            <p>Keep this tab visible while frames render locally. You can cancel without affecting your scene.</p>
+            <p>{stage === "narration" ? "Contacting your narration provider and decoding each beat. Cancel stops the request without changing your scene." : "Keep this tab visible while media encodes locally. You can cancel without affecting your scene."}</p>
           </div>
         )}
 
@@ -250,8 +301,9 @@ export function ExportModal({ scene, quality, onClose, onExportJson, notify }: E
 
         {result && !busy && (
           <div className="export-complete">
-            <div className="export-complete-heading"><CheckCircle2 size={17} /><div><strong>Your video is ready</strong><span>{result.fileName} · {formatFileSize(result.blob.size)} · exact frames</span></div></div>
+            <div className="export-complete-heading"><CheckCircle2 size={17} /><div><strong>Your video is ready</strong><span>{result.fileName} · {formatFileSize(result.blob.size)} · {result.frameCount} frames · {result.audioCodec ? `${result.audioCodec.toUpperCase()} narration` : "silent"}</span></div></div>
             <video className="export-preview" src={result.url} controls playsInline preload="metadata" aria-label="Exported video preview" />
+            {result.audioCodec && <p className="export-ai-disclosure"><Mic2 size={12} /> This video contains an AI-generated voice, not a human speaker.</p>}
             <a className="secondary-modal-button export-download-link" href={result.url} download={result.fileName}><Download size={14} /> Download again</a>
           </div>
         )}
@@ -270,7 +322,7 @@ export function ExportModal({ scene, quality, onClose, onExportJson, notify }: E
         </div>
       </form>
 
-      <div className="export-footnote"><Info size={13} /><p>Both formats render exact frames locally and may take longer than the scene. WebM is offered at 720p30 for compatibility; higher settings are MP4-only. Audio narration is not synthesized; captions are optional.</p></div>
+      <div className="export-footnote"><Info size={13} /><p>MP4 and WebM both offer 720p/1080p at 30/60 fps where the browser’s codec check passes. Rendering may take longer than the scene. Narration is optional, uses a separate provider key, and is encoded as AAC or Opus according to support; captions remain optional.</p></div>
     </Modal>
   );
 }

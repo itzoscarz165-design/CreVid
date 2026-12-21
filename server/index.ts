@@ -8,6 +8,15 @@ import { createDemoReply, createDemoScene } from "../shared/demo.ts";
 import { assertSceneQuality, reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
 import { generateLiveScene, hasLiveAI, LiveAIError, testProviderConnection } from "./ai.ts";
+import { generateNarration, NarrationAIError, testNarrationConnection } from "./narration.ts";
+import { getPublicCloudSettings } from "./cloudConfig.ts";
+import {
+  deleteNarrationProviderConfig,
+  getPublicNarrationSettings,
+  NarrationSetupError,
+  resolveNarrationTestConfig,
+  saveNarrationProviderConfig,
+} from "./narrationProvider.ts";
 import {
   deleteProviderConfig,
   getPublicProviderSettings,
@@ -15,7 +24,7 @@ import {
   resolveProviderTestConfig,
   saveProviderConfig,
 } from "./provider.ts";
-import { localRequestGuard } from "./security.ts";
+import { localRequestGuard, productionContentSecurityPolicy } from "./security.ts";
 
 const app = express();
 app.disable("x-powered-by");
@@ -41,10 +50,14 @@ const chatSchema = z
   .strict();
 
 function publicConfig() {
+  const narration = getPublicNarrationSettings();
+  const cloud = getPublicCloudSettings();
   try {
-    return { ...getPublicProviderSettings(), rules: "papermorph-core-v1", qualityGates: 6 };
+    return { ...getPublicProviderSettings(), narration, cloud, rules: "papermorph-core-v1", qualityGates: 6 };
   } catch (error) {
     return {
+      narration,
+      cloud,
       mode: "demo",
       model: null,
       provider: null,
@@ -118,6 +131,77 @@ app.delete("/api/provider", (_request, response) => {
   }
 });
 
+function sendNarrationError(response: Response, error: unknown): void {
+  if (response.destroyed || response.writableEnded) return;
+  if (error instanceof NarrationAIError || error instanceof NarrationSetupError) {
+    response.status(error.status).json({ error: error.message });
+    return;
+  }
+  if (error instanceof z.ZodError) {
+    response.status(400).json({
+      error: error.issues[0]?.message || "Check the narration connection settings",
+      details: error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+    });
+    return;
+  }
+  if (error instanceof Error && error.name === "AbortError") {
+    response.status(409).json({ error: "Narration generation cancelled" });
+    return;
+  }
+  console.error("Narration request failed", error instanceof Error ? error.name : "Unknown error");
+  response.status(500).json({ error: "CreVid could not synthesize narration" });
+}
+
+app.put("/api/narration", (request, response) => {
+  try {
+    saveNarrationProviderConfig(request.body);
+    response.json(publicConfig());
+  } catch (error) {
+    sendNarrationError(response, error);
+  }
+});
+
+app.post("/api/narration/test", async (request, response) => {
+  try {
+    const config = resolveNarrationTestConfig(request.body);
+    const result = await testNarrationConnection(config);
+    response.json({ ok: true, ...result });
+  } catch (error) {
+    sendNarrationError(response, error);
+  }
+});
+
+app.delete("/api/narration", (_request, response) => {
+  try {
+    deleteNarrationProviderConfig();
+    response.json(publicConfig());
+  } catch (error) {
+    sendNarrationError(response, error);
+  }
+});
+
+app.post("/api/narration/generate", async (request, response) => {
+  const parsed = z.object({ scene: sceneSchema }).strict().safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: "The scene format is invalid", details: parsed.error.issues });
+    return;
+  }
+  const quality = reviewScene(parsed.data.scene);
+  if (quality.status !== "passed") {
+    response.status(422).json({ error: "Narration requires a scene that passes all six quality gates", quality });
+    return;
+  }
+  const controller = new AbortController();
+  request.on("aborted", () => controller.abort());
+  response.on("close", () => { if (!response.writableEnded) controller.abort(); });
+  try {
+    const result = await generateNarration(parsed.data.scene, undefined, controller.signal);
+    if (!controller.signal.aborted) response.json(result);
+  } catch (error) {
+    sendNarrationError(response, error);
+  }
+});
+
 app.post("/api/chat", async (request, response) => {
   const parsed = chatSchema.safeParse(request.body);
   if (!parsed.success) {
@@ -164,15 +248,14 @@ const root = path.resolve(directory, "..");
 const production = process.env.NODE_ENV === "production";
 
 if (production) {
+  const cloud = getPublicCloudSettings();
+  const cloudOrigin = cloud.configured ? cloud.url : null;
   app.use(
     (_request, response, next) => {
       response.setHeader("X-Content-Type-Options", "nosniff");
       response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
       response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-      response.setHeader(
-        "Content-Security-Policy",
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://*.e2b.app",
-      );
+      response.setHeader("Content-Security-Policy", productionContentSecurityPolicy(cloudOrigin));
       next();
     },
   );

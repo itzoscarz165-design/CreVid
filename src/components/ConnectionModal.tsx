@@ -7,6 +7,7 @@ import {
   Info,
   KeyRound,
   Loader2,
+  Mic2,
   Save,
   ShieldCheck,
   Sparkles,
@@ -26,20 +27,24 @@ import type {
   ProviderDraft,
   ProviderTokenField,
 } from "../../shared/providers.ts";
+import type { CloudUser } from "../../shared/cloud.ts";
 import type { PublicConfig, ToastMessage } from "../types.ts";
+import { CredentialChecklist } from "./CredentialChecklist.tsx";
 import { Modal } from "./Modal.tsx";
 
 interface ConnectionModalProps {
   config: PublicConfig;
+  cloudUser: CloudUser | null;
   onClose: () => void;
   onConfigChange: (config: PublicConfig) => void;
+  onOpenNarration: () => void;
   notify: (text: string, type?: ToastMessage["type"]) => void;
 }
 
 type BusyAction = "test" | "save" | "save-test" | "disconnect" | null;
 type FormStatus = { type: "success" | "error"; text: string } | null;
 
-export function ConnectionModal({ config, onClose, onConfigChange, notify }: ConnectionModalProps) {
+export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, onOpenNarration, notify }: ConnectionModalProps) {
   const initialPreset = getProviderPreset(config.provider || "openai");
   const [provider, setProvider] = useState(config.provider || "openai");
   const [baseURL, setBaseURL] = useState(config.baseURL || initialPreset.baseURL);
@@ -182,6 +187,8 @@ export function ConnectionModal({ config, onClose, onConfigChange, notify }: Con
         </div>
       </div>
 
+      <CredentialChecklist config={config} cloudUser={cloudUser} />
+
       {config.setupError && <div className="provider-status error" role="alert"><CircleAlert size={16} /><span>{config.setupError}</span></div>}
       {environmentManaged && (
         <div className="provider-notice"><Info size={16} /><p>This connection is managed by <code>OPENAI_*</code> environment variables. Edit <code>.env</code> and restart to change it. The key cannot be viewed here.</p></div>
@@ -316,6 +323,8 @@ export function ConnectionModal({ config, onClose, onConfigChange, notify }: Con
           )}
         </div>
       )}
+
+      <div className="narration-setup-card"><span><Mic2 size={18} /></span><div><strong>Optional AI narration</strong><p>{config.narration.configured ? `${config.narration.providerName} is connected with a separate key.` : "Add a separate text-to-speech key for narrated MP4 or WebM export. Silent export needs no key."}</p></div><button type="button" className="secondary-modal-button" onClick={onOpenNarration} disabled={Boolean(busy)}>{config.narration.configured ? "Manage narration" : "Set up narration"}</button></div>
 
       <div className="security-note"><ShieldCheck size={16} /><p>The key is sent only to CreVid’s backend and your chosen provider. Saved keys stay on the server machine with owner-only file permissions where supported. The API never returns the key, and CreVid never writes it to browser storage. Use this form only on a trusted local URL.</p></div>
       <p className="provider-native-note">Native Anthropic Messages API is not directly compatible. For Claude models, choose OpenRouter or an OpenAI-compatible gateway.</p>

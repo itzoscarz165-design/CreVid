@@ -24,5 +24,14 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: true,
+    rollupOptions: {
+      output: {
+        // Package-derived names such as `.dist` must not become hidden static files.
+        chunkFileNames: (chunk) => {
+          const name = chunk.name.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^[._-]+/, "") || "chunk";
+          return `assets/${name}-[hash].js`;
+        },
+      },
+    },
   },
 });

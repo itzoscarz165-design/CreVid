@@ -1,5 +1,7 @@
 import type { ChatMessage, QualityReport, Scene } from "../shared/scene.ts";
 import type { ProviderAuthStyle, ProviderTokenField } from "../shared/providers.ts";
+import type { NarrationPublicConfig } from "../shared/narration.ts";
+import type { CloudPublicConfig } from "../shared/cloud.ts";
 
 export interface Project {
   id: string;
@@ -10,6 +12,11 @@ export interface Project {
   messages: ChatMessage[];
   mode: "demo" | "live";
   updatedAt: string;
+}
+
+export interface ProjectTombstone {
+  id: string;
+  deletedAt: string;
 }
 
 export interface PublicConfig {
@@ -25,6 +32,8 @@ export interface PublicConfig {
   tokenField: ProviderTokenField;
   rules: string;
   qualityGates: number;
+  narration: NarrationPublicConfig;
+  cloud: CloudPublicConfig;
   setupError?: string;
 }
 

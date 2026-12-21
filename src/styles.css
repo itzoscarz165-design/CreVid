@@ -470,7 +470,30 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
 .library-empty > span { display: grid; width: 52px; height: 52px; margin: 0 auto 13px; color: #777781; background: #202026; border-radius: 13px; place-items: center; }
 .library-empty h3 { margin: 0; color: #d9d9df; font-size: 13px; }
 .library-empty p { max-width: 340px; margin: 8px auto 17px; color: #71717b; font-size: 9.5px; line-height: 1.6; }
-.library-note { display: flex; align-items: center; gap: 6px; margin: 14px 0 0; color: #5f5f69; font-size: 8px; }
+.library-note { display: flex; align-items: flex-start; gap: 6px; margin: 14px 0 0; color: #5f5f69; font-size: 8px; line-height: 1.5; }
+.library-note svg { flex: none; margin-top: 1px; }
+.library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 10px 11px; background: #101014; border: 1px solid #292931; border-radius: 9px; }
+.library-toolbar > span { display: flex; align-items: center; gap: 6px; color: #858590; font-size: 9px; }
+.library-toolbar .secondary-modal-button { flex: none; min-height: 32px; }
+.account-modal { width: min(640px, 100%); }
+.cloud-setup { display: grid; gap: 11px; color: #92929d; font-size: 9px; line-height: 1.6; }
+.cloud-setup h3 { margin: 0; color: #d9d9df; font-size: 11px; }
+.cloud-setup ol { display: grid; gap: 8px; margin: 0; padding-left: 20px; }
+.cloud-setup a { display: inline-flex; align-items: center; gap: 5px; width: fit-content; color: #d98475; text-decoration: none; }
+.cloud-setup a:hover { text-decoration: underline; }
+.cloud-session, .cloud-auth-form { display: grid; gap: 13px; }
+.cloud-sync-explainer { display: flex; align-items: flex-start; gap: 9px; padding: 12px; color: #8fc3a5; background: rgba(107, 176, 137, 0.045); border: 1px solid rgba(107, 176, 137, 0.17); border-radius: 9px; }
+.cloud-sync-explainer svg { flex: none; margin-top: 1px; }
+.cloud-sync-explainer strong { color: #d9d9df; font-size: 10px; }
+.cloud-sync-explainer p { margin: 5px 0 0; color: #858590; font-size: 8.5px; line-height: 1.55; }
+.cloud-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cloud-auth-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 4px; background: #0e0e12; border: 1px solid #2b2b33; border-radius: 9px; }
+.cloud-auth-tabs button { min-height: 33px; color: #777781; font-size: 9px; background: transparent; border: 0; border-radius: 6px; }
+.cloud-auth-tabs button.active { color: #e4e4e9; background: #25252c; }
+.cloud-input { position: relative; display: flex; align-items: center; }
+.cloud-input > svg { position: absolute; left: 11px; color: #696973; pointer-events: none; }
+.cloud-input input { padding-left: 34px; }
+.provider-status.info { color: #a7a7b2; background: rgba(130, 130, 150, 0.05); border-color: #34343d; }
 .toast { position: fixed; z-index: 200; bottom: 22px; left: 50%; display: flex; align-items: center; gap: 9px; max-width: min(520px, calc(100vw - 32px)); padding: 11px 12px; color: #dedee3; font-size: 10px; line-height: 1.4; background: #1b1b20; border: 1px solid #383840; border-radius: 10px; box-shadow: 0 15px 45px rgba(0, 0, 0, 0.45); transform: translateX(-50%); animation: toast-in 180ms ease-out; }
 .toast > svg { flex: none; color: #8eb9a0; }
 .toast.error > svg { color: #ed8b7c; }
@@ -520,6 +543,26 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
 .provider-confirm > span { flex: 1; min-width: 210px; color: #a9a9b3; font-size: 9px; line-height: 1.5; }
 .provider-setup-modal .security-note { margin-top: 14px; padding-top: 12px; border-top: 1px solid #27272e; }
 .provider-native-note { margin: 10px 0 0; color: #666670; font-size: 8.5px; line-height: 1.55; }
+.credential-checklist { margin-bottom: 14px; padding: 12px; background: #0e0e12; border: 1px solid #2b2b33; border-radius: 10px; }
+.credential-heading { display: flex; align-items: flex-start; gap: 8px; color: var(--accent); }
+.credential-heading > svg { flex: none; margin-top: 1px; }
+.credential-heading strong { color: #d9d9df; font-size: 10.5px; }
+.credential-heading p { margin: 4px 0 0; color: #858590; font-size: 8.5px; line-height: 1.5; }
+.credential-heading b { color: #c7c7cf; font-weight: 600; }
+.credential-rows { display: grid; gap: 7px; margin-top: 11px; }
+.credential-row { display: grid; grid-template-columns: 25px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding-top: 7px; border-top: 1px solid #222228; }
+.credential-row-icon { display: grid; width: 24px; height: 24px; color: #92929d; background: #1d1d23; border-radius: 6px; place-items: center; }
+.credential-row strong { display: block; color: #c7c7cf; font-size: 9px; font-weight: 550; }
+.credential-row p { margin: 3px 0 0; color: #71717b; font-size: 8px; line-height: 1.45; }
+.credential-status { display: inline-flex; align-items: center; gap: 3px; max-width: 145px; color: #777781; font-size: 7.5px; line-height: 1.35; text-align: right; }
+.credential-status.connected { color: #8fc3a5; }
+.credential-footnote { margin: 10px 0 0; color: #666670; font-size: 7.8px; line-height: 1.5; }
+.narration-setup-card { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 11px; background: #101014; border: 1px solid #2b2b33; border-radius: 9px; }
+.narration-setup-card > span { display: grid; flex: none; width: 32px; height: 32px; color: var(--accent); background: #251719; border-radius: 8px; place-items: center; }
+.narration-setup-card > div { flex: 1; min-width: 180px; }
+.narration-setup-card strong { color: #d4d4db; font-size: 10px; }
+.narration-setup-card p { margin: 4px 0 0; color: #71717b; font-size: 8.5px; line-height: 1.45; }
+.provider-split-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
 /* Local video export */
 .export-modal { width: min(620px, 100%); }
@@ -555,6 +598,13 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
 .export-caption-toggle span { flex: 1; }
 .export-caption-toggle strong { display: block; color: #c7c7cf; font-size: 10px; font-weight: 550; }
 .export-caption-toggle small { display: block; margin-top: 4px; color: #71717b; font-size: 8.5px; line-height: 1.45; }
+.export-narration-option { display: grid; gap: 6px; }
+.export-narration-setup { justify-self: start; color: #d98475; }
+.export-audio-support { display: flex; align-items: flex-start; gap: 5px; margin: 0; padding: 0 4px; color: #858590; font-size: 8.5px; line-height: 1.45; }
+.export-audio-support svg { flex: none; margin-top: 1px; }
+.export-audio-support.supported { color: #8fc3a5; }
+.export-audio-support.error { color: #e49a8d; }
+.export-ai-disclosure { display: flex; align-items: center; gap: 5px; margin: 0; color: #92929d; font-size: 8.5px; }
 .export-spec { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; color: #777781; font-size: 8.5px; font-variant-numeric: tabular-nums; }
 .export-spec i { width: 3px; height: 3px; background: #44444e; border-radius: 50%; }
 .export-progress { padding: 12px; background: #101014; border: 1px solid #2d2d35; border-radius: 9px; }
@@ -683,7 +733,11 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
   .standards-grid { grid-template-columns: 1fr; }
   .library-score { display: none; }
   .delete-button { opacity: 1; }
-  .provider-advanced { grid-template-columns: 1fr; }
+  .provider-advanced, .provider-split-fields { grid-template-columns: 1fr; }
+  .credential-row { grid-template-columns: 25px minmax(0, 1fr); }
+  .credential-status { grid-column: 2; max-width: none; text-align: left; }
+  .narration-setup-card { align-items: flex-start; flex-wrap: wrap; }
+  .narration-setup-card > button { width: 100%; }
   .export-format-grid, .export-settings { grid-template-columns: 1fr; }
   .export-actions { align-items: stretch; flex-direction: column; }
   .export-actions > button { width: 100%; }

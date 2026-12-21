@@ -37,6 +37,11 @@ export function isSameOrigin(request: Request): boolean {
   }
 }
 
+export function productionContentSecurityPolicy(cloudOrigin?: string | null): string {
+  const connectSource = cloudOrigin ? ` 'self' ${cloudOrigin}` : " 'self'";
+  return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src${connectSource}; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://*.e2b.app`;
+}
+
 export function localRequestGuard(request: Request, response: Response, next: NextFunction): void {
   if (!isAllowedHost(request.get("host"))) {
     response.status(403).json({ error: "This host is not allowed to access CreVid" });

@@ -2,7 +2,9 @@
 
 **Describe an idea. Direct a scene. Pass the quality bar.**
 
-CreVid Studio is a keyboard-first AI motion chatbot with a dark, Raycast-inspired workspace and the supplied CreVid Studio identity. It turns a prompt into a deterministic, timed SVG scene, plays it in a live canvas, enforces six animation quality gates, and exports a real local MP4 or WebM video.
+CreVid Studio is a keyboard-first AI motion chatbot with a dark, Raycast-inspired workspace and the supplied CreVid Studio identity. It turns a prompt into a deterministic, timed SVG scene, plays it in a live canvas, enforces six animation quality gates, and exports real local MP4 or WebM video.
+
+Optional features add higher-resolution/frame-rate WebM export, separately configured AI narration, and Supabase accounts with manual cloud-library synchronization. **The local demo and export workflow remains available without any key or account.**
 
 **React 19 · TypeScript · Node 22 · Express · Zod · SVG · Canvas · WebCodecs**
 
@@ -10,7 +12,7 @@ CreVid Studio is a keyboard-first AI motion chatbot with a dark, Raycast-inspire
 
 ## Run it
 
-Requires **Node.js 22 or newer** and a current browser with WebCodecs `VideoEncoder`/`VideoFrame` support for video export. H.264 and VP8/VP9 codec availability is checked before rendering. No FFmpeg installation or external rendering service is required.
+Requires **Node.js 22 or newer** and a current browser with WebCodecs `VideoEncoder`/`VideoFrame` support for video export. Narration also requires `AudioEncoder`/`AudioData` and a supported audio codec. H.264, VP8/VP9, AAC, and Opus availability is checked before/during rendering. No FFmpeg installation or external rendering service is required.
 
 ```bash
 npm ci
@@ -19,7 +21,7 @@ npm run dev
 
 - Web app: `http://localhost:5173`
 - API: `http://localhost:3001`
-- No API key is required for the built-in demo director.
+- No API key is required for the built-in demo director or silent local export.
 
 For a local-only installation, copy `.env.example` to `.env` and keep `HOST=127.0.0.1`. This limits both servers to your PC. The default host remains `0.0.0.0` for compatible development previews; do not enter a real key through a shared preview or tunnel.
 
@@ -32,7 +34,21 @@ npm start
 
 The production server serves both the built client and the API on port `3000` by default. Set `HOST=127.0.0.1` for a local-only server and `PORT` to use another port.
 
-## Connect an AI API key
+## Credential checklist
+
+The connection dialogs explain which credentials each feature needs:
+
+| Feature | Credential required |
+| --- | --- |
+| Demo director, local library, silent export, JSON export | **0 keys** |
+| Live scene generation | **1 scene-provider secret** |
+| AI narration | **1 separately configured narration-provider secret** |
+| Higher-resolution/frame-rate WebM | **0 additional keys** |
+| Cloud library | Server-configured **Supabase project URL + publishable/anon key**, plus your own account credentials |
+
+A scene-provider credential is never reused implicitly for narration. Supabase service-role/secret keys are rejected and must never reach a browser.
+
+## Connect a scene-generation provider
 
 The app works immediately in **Demo mode**. Demo mode uses deterministic, local storyboards—it is not a live language model.
 
@@ -45,31 +61,63 @@ For live generation, open **AI Connection** from the header or command palette:
 
 The header changes from **Demo mode** to the configured model name. Leave the key field blank on later visits to retain the saved key, enter a new key to replace it, or disconnect to delete it.
 
-See **[AI provider compatibility](docs/providers.md)** for the currently documented options, endpoint differences, native APIs that need adapters, and security notes. Supported presets include OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Gemini, Ollama, Azure OpenAI, and custom compatible gateways. Model availability and JSON support vary; the connection test checks your specific configuration.
+See **[AI provider compatibility](docs/providers.md)** for documented options, endpoint differences, native APIs that need adapters, and security notes. Presets include OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Gemini, Ollama, Azure OpenAI, and custom compatible gateways. Model availability and JSON support vary; the connection test checks your specific configuration.
 
-**Key safety:** after setup, the key is read only by the Express server. UI-saved settings live in the Git-ignored `.crevid/provider.json` on the server machine with owner-only file permissions where supported; the file is not encrypted at rest. The API never returns the key, and CreVid never writes it to browser storage, client code, logs, or Git. Remote providers require HTTPS. Environment variables in `.env` remain available for advanced setups and take precedence over UI-saved settings. Provider failures are shown honestly and never silently replaced with a demo result.
+**Key safety:** after setup, the key is read only by the Express server. UI-saved settings live in the Git-ignored `.crevid/provider.json` on the server machine with owner-only file permissions where supported; the file is not encrypted at rest. The API never returns the key, and CreVid never writes it to browser storage, client code, logs, or Git. Remote providers require HTTPS. Environment variables in `.env` take precedence over UI-saved settings. Provider failures are shown honestly and never silently replaced with a demo result.
+
+## Optional AI narration
+
+Open **AI Connection → Set up narration** and configure a separate text-to-speech provider. Groq, Gemini Interactions, legacy Gemini GenerateContent, ElevenLabs, a legacy-marked OpenAI Speech preset, and custom wire-compatible gateways are available. Confirm the exact model, voice, output format, and plan with your account.
+
+- **Save & test narration** synthesizes a short clip and may incur a charge; **Save without testing** makes no provider request.
+- Narration settings and keys are separate in Git-ignored `.crevid/narration.json`; `NARRATION_*` environment variables take precedence.
+- Export sends only approved beat captions to the narration provider. Audio is decoded and aligned locally at cumulative beat offsets, with separation padding and no caption/scene retiming.
+- Overruns use bounded WSOLA tempo adjustment up to 2× with fit headroom. CreVid rejects unsafe fits rather than slicing speech or zero-filling missing audio.
+- WebM uses Opus; MP4 probes AAC and then Opus according to browser support. Unsupported audio, provider errors, and cancellation stop narrated export honestly; silent export remains available.
+- The completion dialog discloses that the voice is AI-generated.
+
+See **[narration setup, timing, security, and codec notes](docs/narration.md)**. No real narration-provider request has succeeded during this milestone; mocked provider tests are not proof of account/model access.
 
 ## Export a real video
 
-Open **Export video** from the studio header or command palette. Choose **MP4** at 720p/1080p and 30/60 fps, or **WebM** at 720p30, and whether to burn in captions. CreVid revalidates the scene and all six quality gates, draws discrete frames to a local canvas, and encodes them with WebCodecs. Pure-JavaScript muxers package the encoded chunks as H.264 MP4 or VP8/VP9 WebM with explicit frame timestamps.
+Open **Export video** from the studio header or command palette. Choose **MP4 or WebM**, **720p or 1080p**, **30 or 60 fps**, optional burned-in captions, and optional AI narration. Actual codec support depends on the browser and is checked honestly.
+
+CreVid revalidates the scene and all six quality gates, draws discrete frames to a local canvas, and encodes them with WebCodecs. Pure-JavaScript muxers package the encoded chunks as H.264 MP4 or VP8/VP9 WebM with explicit frame timestamps.
 
 - Rendering is **frame-by-frame, not real-time capture**. It may take longer than the scene; keep the tab visible. The dialog shows encoder stages, progress, and cancellation.
-- The finished file downloads automatically and appears in a built-in preview. **Download again** remains available in the dialog.
-- MP4 uses Fast Start metadata. WebM finalization includes the last frame’s display interval so its duration matches the timeline.
-- Video is silent. Captions are optional on-screen text; CreVid does not synthesize narration audio.
-- Format and codec availability depends on the browser. Missing WebCodecs support disables video honestly; codec rejection and encoder failures are reported without a partial download. Scene JSON export remains available.
-- Video rendering stays in the browser. No footage, scene data, or API key is uploaded to a rendering service.
+- The finished file downloads automatically and appears in a built-in preview. **Download again** remains available.
+- The completion message reports the encoder-submitted frame count, dimensions, duration, size, and silent/narrated state.
+- MP4 uses Fast Start metadata. WebM finalization includes the last frame’s display interval so its container duration matches the timeline.
+- Silent export makes no narration request. Video frames never leave the browser; optional narration sends only beat captions to the separately configured TTS provider.
+- Missing WebCodecs/codec support, encoder rejection, invalid audio timing, and other failures are reported without a successful partial download. Scene JSON export remains available.
+
+Chromium release checks produced and fully played narrated 720p30 WebM (360 frames) and silent 1080p60 WebM (720 frames), both exactly 12.0s, with distinct chronological beat frames and clean endings. See the narration guide for decoded Opus alignment results and their limits.
+
+## Optional account and cloud library
+
+Open **Account & cloud library** to use Supabase Auth and manual cloud synchronization.
+
+1. Create a Supabase project and run [`supabase/schema.sql`](supabase/schema.sql) in its SQL Editor.
+2. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`) in the server `.env`, then restart.
+3. Create an account or sign in. Email-confirmation behavior depends on the Supabase project.
+4. Choose **Sync now**. Sync never runs silently in the background.
+
+The schema enables owner-only RLS policies and least-privilege authenticated grants. CreVid synchronizes at most eight validated scene projects and 200 deletion tombstones—never videos, AI keys, or account passwords. Newest edits win, content ties are deterministic, and deletion wins an exact edit/delete timestamp tie.
+
+**Cloud writes are not atomic and simultaneous editing can conflict.** After an error, verify both libraries and rerun sync. Browser-storage failures are reported; sign-out retains local projects. See **[cloud setup, RLS, conflict, and verification notes](docs/cloud-sync.md)**. Live Supabase Auth, migration, and RLS allow/deny tests still require the user’s project.
 
 ## What’s inside
 
 - **Motion chat** — typed prompts or one-click creative directions generate a new three-beat scene.
 - **Local provider setup** — provider presets, write-only key storage, connection tests, and disconnect controls.
+- **Separate narration setup** — independent TTS credentials, provider compatibility controls, test/disconnect flows, and honest capability checks.
 - **Live SVG canvas** — deterministic animation with play/pause, seeking, beat navigation, speed, captions, restart, and fullscreen.
 - **Hard quality control** — schema validation on the server, a second validation in the browser, and a visible six-gate report.
 - **Automatic repair** — an invalid live-AI result gets one grounded repair request; it is rejected if it still fails.
-- **Scene library** — up to eight scenes and their conversations are saved in the current browser.
-- **Command palette** — `Ctrl/⌘ + K` reaches creation, export, library, quality, and help actions.
-- **Local video export** — encode real frame-exact MP4 files at 720p/1080p and 30/60 fps, plus WebM at 720p30, with progress, cancellation, optional captions, and a playable preview.
+- **Scene library** — up to eight scenes and their conversations are saved in the current browser, with validated persistence and deletion tombstones.
+- **Optional cloud sync** — Supabase Auth, owner-scoped queries/RLS schema, deterministic merge planning, and manual conflict/failure reporting.
+- **Command palette** — `Ctrl/⌘ + K` reaches creation, export, library, account, narration, quality, and help actions.
+- **Local video export** — MP4/WebM at 720p/1080p and 30/60 fps where supported, with progress, cancellation, optional captions/narration, encoder-submitted frame count, and playable preview.
 - **Portable backup** — download the complete scene JSON and its quality report separately.
 - **Accessible playback** — keyboard names, visible focus, captions, reduced-motion defaults, and explicit user-initiated playback.
 - **Responsive workspace** — desktop three-column studio, compact tablet layout, and a stacked mobile layout.
@@ -111,34 +159,35 @@ Automated review samples transformed frames and checks the scene structure. It d
 ## Project structure
 
 ```text
-server/              Express API, provider configuration, validation, security, and tests
-shared/              Scene schema, provider presets, demo director, motion math, and quality reviewer
+server/              Express API, provider/narration configuration, validation, security, and tests
+shared/              Scene, provider/narration/cloud contracts, demo director, and quality reviewer
 src/
-  components/        SVG player, video export, quality report, provider setup, and accessible dialogs
-  lib/               Local project storage, JSON backup, canvas rendering, and video encoding
-  App.tsx            Chat, workspace, library, and command palette
+  components/        Player, export, account/narration/provider setup, and accessible dialogs
+  lib/               Local persistence, sync planning/adapter, audio mixing, and video encoding
+  App.tsx            Chat, workspace, library, account state, and command palette
   styles.css         Responsive CreVid visual system
+supabase/schema.sql  Optional owner-only cloud tables, grants, and RLS policies
 public/assets/       Processed CreVid logo and mark
-docs/                README artwork and provider compatibility guide
+docs/                Artwork and provider/narration/cloud guides
 ```
 
 ## API
 
 ### `GET /api/health` and `GET /api/config`
 
-Return service health, demo/live mode, public provider details, rules version, and quality-gate count. Never returns the API key.
+Return service health, demo/live mode, public scene-provider details, public narration details, optional Supabase public configuration, rules version, and quality-gate count. Never returns scene/narration API keys or Supabase secrets. The Supabase publishable/anon key is public by design; RLS protects data.
 
-### `PUT /api/provider`
+### `PUT /api/provider`, `POST /api/provider/test`, `DELETE /api/provider`
 
-Validate and save a local provider configuration. A blank key retains the existing key only when the provider, base URL, and authentication destination are unchanged. Environment-managed configurations cannot be overwritten.
+Validate/save, test, or delete the scene-provider configuration. A blank key retains the existing key only when provider, base URL, and authentication destination are unchanged. Environment-managed configurations cannot be overwritten or deleted through the UI.
 
-### `POST /api/provider/test`
+### `PUT /api/narration`, `POST /api/narration/test`, `DELETE /api/narration`
 
-Test a draft or retained-key configuration with one small JSON-mode completion request. This route does not save the draft.
+Validate/save, synthesize a short test with, or delete the **separate** narration configuration. A blank key follows the same destination-change protections as the scene provider.
 
-### `DELETE /api/provider`
+### `POST /api/narration/generate`
 
-Delete the UI-saved local configuration and return to Demo mode. Environment-managed configurations cannot be deleted through the UI.
+Accepts `{ "scene": { ... } }`, revalidates all six gates, and returns one base64 audio clip per beat plus public provider/model metadata. Provider and timing failures are explicit. Supabase Auth/REST requests go directly from the browser to the configured Supabase origin; private service-role requests never pass through CreVid.
 
 ### `POST /api/chat`
 
@@ -165,30 +214,30 @@ Replace the example with a complete scene. Returns a fresh report, or `422` when
 npm run check
 ```
 
-This runs the unit/integration tests, TypeScript validation, production build, and dependency audit. Tests cover demo variations, malformed scenes, animation quality gates, provider authorization and request formats, JSON repairs, local key storage and non-disclosure, key replacement, corrupt-config recovery, keyless loopback providers, environment precedence, redaction, local host/origin protections, codec selection, cumulative frame timestamps, WebM duration finalization, and export-quality validation.
+This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, payload sanitization, and production-safe lazy-chunk filenames.
 
-Production-browser verification is a separate release check: encode and play real MP4/WebM downloads; verify exact duration, container signatures, dimensions, chronological frames, and optional captions; and exercise download-again, cancellation, unsupported-codec behavior, and responsive layouts. A success toast or finite metadata alone is not sufficient.
+Browser verification is a separate release check. For this milestone, production Chromium checks covered the new account/narration/export dialogs, mocked Supabase Auth/REST upload/download/delete/outage flows, real narrated 720p30 and silent 1080p60 WebM downloads, displayed 360/720 frame-count assertions, metadata, seeking, chronological frames, full muted playback, clean endings, and decoded Opus alignment. Displayed/internal counts are not independent encoded-bitstream counts; `ffprobe` and `ffmpeg` were unavailable. **No real scene-provider, narration-provider, or Supabase request has succeeded.** Real account/model/provider/RLS validation remains a user-side release step.
 
 ## Deployment notes
 
-- Use a **Node server**, not static-only hosting; generation, provider setup, and quality routes require Express.
+- Use a **Node server**, not static-only hosting; generation, provider/narration setup, and quality routes require Express.
 - Run `npm ci`, `npm run build`, then `npm start` on Node 22+.
-- For a personal local installation, set `HOST=127.0.0.1`. Use the in-app connection form or set `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `OPENAI_MODEL` in `.env`.
-- The client uses relative URLs. Host and same-origin checks protect provider routes. Vite permits `.e2b.app` preview hosts, and the production CSP allows the same preview frame origin for development previews. The CSP permits `blob:` media only for the local exported-video preview.
-- Video export uses Canvas, WebCodecs, and lazy-loaded local muxer modules; no FFmpeg binary, media server, third-party rendering API, WASM evaluation, or CSP `unsafe-eval` exception is required.
-- Do not enter a real key through a shared preview or tunnel. Add authentication, persistent storage, and provider rate limiting before exposing any saved key to public users.
+- For a personal local installation, set `HOST=127.0.0.1`. Use the in-app connection forms or the variables in `.env.example`.
+- The client uses relative URLs for CreVid. Host and same-origin checks protect provider routes. Vite permits `.e2b.app` preview hosts; production CSP allows the same preview frame origin and only the validated Supabase connection origin. `blob:` media is permitted only for local exported-video preview.
+- Video export uses Canvas, WebCodecs, SoundTouch, and lazy-loaded local muxer modules; no FFmpeg binary, media server, third-party rendering API, WASM evaluation, or CSP `unsafe-eval` exception is required.
+- Do not enter real keys through a shared preview or tunnel. Add authentication, persistent storage, and provider rate limiting before exposing saved keys to public users.
 
 ## Current limits
 
-- Demo generation is rule-based and local; live generation requires your own compatible provider key or a local model server.
+- Demo generation is rule-based and local; live generation requires your own compatible provider key or local model server.
 - Provider compatibility is based on current documentation and mock-provider tests; real account/model access must be verified with your own key.
-- Video export is silent and browser-dependent. WebCodecs codec support varies; frame-by-frame encoding can take longer than the scene, so keep the tab visible. WebM is currently offered at 720p30, while MP4 supports 720p/1080p at 30/60 fps.
-- The app does not synthesize narration audio. Captions are optional burned-in text paired with each beat, not an audio transcription service.
-- Projects are local to one browser, with no accounts or cloud synchronization.
+- Video export is browser-dependent. Codec support varies and frame-by-frame encoding can take longer than the scene. A format option becoming visible is not a guarantee that every codec/setting works.
+- Narration requires a separate TTS credential and suitable audio decoder/encoder support. AI speech can be unnatural or inaccurate; human review is still required.
+- Cloud sync is manual and non-atomic, with eight-project/200-tombstone limits and last-write-wins conflict semantics. It is not a real-time collaborative editor or a video backup.
 - Automated quality review supports final human review rather than replacing it.
 
 ## References and licenses
 
 The CreVid logo was supplied in Google Drive and processed for transparent use in `public/assets/`. The Raycast video was used only as UI inspiration and is not redistributed. The supplied Papermorph ZIP informed the animation and review rules; its reference archive and the downloaded video are intentionally excluded from Git.
 
-Application code is available under the [MIT License](LICENSE). Inter is distributed under the SIL Open Font License, Lucide under the ISC License, and the MP4/WebM muxers under the MIT License. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses/) for notices.
+Application code is available under the [MIT License](LICENSE). Inter is distributed under the SIL Open Font License, Lucide under ISC, React/Express/Zod/Supabase JS and the MP4/WebM muxers under MIT, and SoundTouch Core under MPL-2.0. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses/) for notices.

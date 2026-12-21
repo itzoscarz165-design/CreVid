@@ -55,12 +55,15 @@ test("WebCodecs WebM selection supports VP8 with a VP9 fallback", async () => {
   assert.equal(await selectWebmEncoderConfig(720, 30), null);
 });
 
-test("video settings preserve WebM compatibility and quantize frames deterministically", () => {
+test("video settings offer both containers at HD/Full HD and 30/60 fps", () => {
   const scene = createDemoScene("Create a 12-second animation about CreVid Studio");
-  assert.equal(supportsVideoSettings("mp4", 1080, 60), true);
-  assert.equal(supportsVideoSettings("webm", 720, 30), true);
-  assert.equal(supportsVideoSettings("webm", 1080, 30), false);
-  assert.equal(supportsVideoSettings("webm", 720, 60), false);
+  for (const format of ["mp4", "webm"] as const) {
+    for (const resolution of [720, 1080] as const) {
+      for (const fps of [30, 60] as const) assert.equal(supportsVideoSettings(format, resolution, fps), true);
+    }
+  }
+  assert.equal(supportsVideoSettings("webm", 1440 as 1080, 30), false);
+  assert.equal(supportsVideoSettings("webm", 720, 24 as 30), false);
   assert.equal(videoFrameCount(scene, 30), 360);
   assert.equal(videoFrameCount(scene, 60), 720);
 });

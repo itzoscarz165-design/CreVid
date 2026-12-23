@@ -156,8 +156,12 @@ export function NarrationModal({ config, cloudUser, onClose, onConfigChange, not
   }
 
   return (
-    <Modal title="AI narration" eyebrow="OPTIONAL · SEPARATE TTS CREDENTIAL" onClose={() => { if (!busy) onClose(); }} className="connection-modal provider-setup-modal narration-modal">
+    <Modal title="AI narration" eyebrow="OPTIONAL · SEPARATE SPEECH/TTS + AUDIO KEY" onClose={() => { if (!busy) onClose(); }} className="connection-modal provider-setup-modal narration-modal">
       <CredentialChecklist config={config} cloudUser={cloudUser} />
+      <div className="provider-purpose-note narration-purpose-note">
+        <Mic2 size={16} />
+        <div><strong>For narration: use a speech/TTS key, not just a scene key</strong><p>The key must have access to the selected text-to-speech model and voice, and return audio. Even at the same provider, scene access does not guarantee narration access. If the same key explicitly includes both capabilities, enter it here separately. Check TTS/model access in the dashboard, then choose <strong>Save & test narration</strong> and try an export; tests may incur a charge.</p></div>
+      </div>
       <div className={`connection-hero ${narration.configured ? "live" : "demo"}`}>
         <span><Mic2 size={22} /></span>
         <div><strong>{narration.configured ? "Narration provider configured" : "Silent export remains ready"}</strong><p>{narration.configured ? `${narration.providerName} · ${narration.model} · ${narration.voice}` : "Connect a text-to-speech provider only when you want spoken AI narration in exported video."}</p></div>
@@ -166,7 +170,7 @@ export function NarrationModal({ config, cloudUser, onClose, onConfigChange, not
       {environmentManaged && <div className="provider-notice"><Info size={16} /><p>This connection is managed by separate <code>NARRATION_*</code> environment variables. Edit <code>.env</code> and restart to change it. The key cannot be viewed here.</p></div>}
 
       <form onSubmit={(event) => { void saveAndTest(event); }} className="provider-form narration-form" data-busy={busy ? "true" : "false"}>
-        <label className="provider-field" htmlFor="narration-preset"><span>Narration provider</span>
+        <label className="provider-field" htmlFor="narration-preset"><span>Narration provider · text-to-speech model returning audio</span>
           <select id="narration-preset" data-autofocus value={provider} onChange={(event) => selectProvider(event.target.value)} disabled={environmentManaged || Boolean(busy)}>
             {NARRATION_PRESETS.map((item) => <option value={item.id} key={item.id}>{item.name}{item.status ? ` · ${item.status}` : ""}</option>)}
           </select>

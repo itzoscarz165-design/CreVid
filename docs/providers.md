@@ -6,6 +6,8 @@
 
 CreVid also validates the returned scene against its own schema and all six quality gates. A provider can support Chat Completions but still be unsuitable if the selected model cannot produce the required JSON or does not support the request parameters.
 
+**These presets are for scene generation, not narration.** Use a chat/text key with access to the selected JSON-capable model. A text-to-speech-only key will not work here, even when it comes from the same company. Check model access in the provider dashboard and use **Save & test** for the actual account and model.
+
 ## Presets available in AI Connection
 
 | Provider | Documented compatibility | CreVid handling and limitations |

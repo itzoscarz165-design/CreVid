@@ -104,7 +104,7 @@ export default function App() {
     keyRequired: true,
     authStyle: "bearer",
     tokenField: "max_tokens",
-    rules: "papermorph-core-v1",
+    rules: "crevid-motion-standard-v2",
     qualityGates: 6,
     narration: { ...EMPTY_NARRATION_CONFIG },
     cloud: { ...EMPTY_CLOUD_CONFIG },
@@ -401,9 +401,9 @@ export default function App() {
     { id: "library", label: "Open scene library", hint: `${projects.length} saved in this browser`, icon: FolderOpen, run: () => openModal("library") },
     { id: "standards", label: "Review quality standards", hint: "See all six enforced gates", icon: CheckCircle2, run: () => openModal("standards") },
     { id: "shortcuts", label: "Keyboard shortcuts", hint: "Player and workspace controls", icon: Keyboard, run: () => openModal("shortcuts") },
-    { id: "api-keys", label: "API keys & connections", hint: "0 for demo · 1 for live scenes · +1 separate narration key", icon: KeyRound, run: () => openModal("api-keys") },
-    { id: "connection", label: "AI connection settings", hint: "Connect a local provider or manage your saved key", icon: Settings2, run: () => openModal("connection") },
-    { id: "narration", label: "AI narration settings", hint: "Connect a separate text-to-speech provider", icon: Mic2, run: () => openModal("narration") },
+    { id: "api-keys", label: "API keys & connections", hint: "Scene: chat/text + JSON key · Narration: separate speech/TTS key", icon: KeyRound, run: () => openModal("api-keys") },
+    { id: "connection", label: "AI connection settings", hint: "Scene generation: connect a chat/text model with JSON output", icon: Settings2, run: () => openModal("connection") },
+    { id: "narration", label: "AI narration settings", hint: "Narration: connect a separate speech model that returns audio", icon: Mic2, run: () => openModal("narration") },
     { id: "account", label: "Account & cloud library", hint: cloudUser ? `Signed in as ${cloudUser.email}` : "Optional Supabase sign-in and manual synchronization", icon: Cloud, run: () => openModal("account") },
   ];
 
@@ -509,7 +509,7 @@ export default function App() {
         <div className="sidebar-bottom">
           <button className="rules-card" onClick={() => openModal("standards")}>
             <div className="rules-card-top"><span className="rules-icon"><WandSparkles size={16} /></span><span className="rules-status"><i /> RULES LOADED</span></div>
-            <strong>Papermorph direction</strong>
+            <strong>CreVid Motion Standard</strong>
             <p>Six quality gates are active on every scene.</p>
             <span className="rules-link">View the standard <ChevronRight size={13} /></span>
           </button>
@@ -532,7 +532,7 @@ export default function App() {
           </button>
           <div className="topbar-actions">
             <button className="api-keys-trigger" onClick={() => openModal("api-keys")} aria-label="API keys & connections" title="What, how many, and which API keys?"><KeyRound size={14} /><span>API keys</span></button>
-            <button className={`connection-status ${config.mode}`} onClick={() => openModal("connection")} title="AI connection settings">
+            <button className={`connection-status ${config.mode}`} onClick={() => openModal("connection")} title="Scene generation AI settings">
               <i />{config.mode === "live" ? config.model || "Live AI" : "Demo mode"}<ChevronRight size={12} />
             </button>
             <span className="topbar-divider" />
@@ -607,7 +607,7 @@ export default function App() {
                         <div className="message-meta">CreVid<span>DIRECTING</span></div>
                         <div className="generation-card">
                           <div className="generation-orbit"><span /><span /><span /></div>
-                          <div><strong>{GENERATION_STEPS[generationStep]}…</strong><p>Applying the Papermorph quality standard</p></div>
+                          <div><strong>{GENERATION_STEPS[generationStep]}…</strong><p>Applying the CreVid Motion Standard</p></div>
                         </div>
                       </div>
                     </div>
@@ -637,8 +637,8 @@ export default function App() {
                 />
                 <div className="composer-toolbar">
                   <div className="composer-tags">
-                    <span className="engine-chip"><Sparkles size={12} /> Papermorph</span>
-                    <span className="composer-mode">{config.mode === "live" ? config.model : "Demo director"}</span>
+                    <span className="engine-chip"><Sparkles size={12} /> CreVid Motion AI</span>
+                    <span className="composer-mode">{config.mode === "live" ? config.model : "Built-in demo"}</span>
                   </div>
                   <div className="composer-actions">
                     <span className="character-count">{input.length > 1800 ? `${input.length}/2000` : "↵ to send"}</span>
@@ -709,12 +709,12 @@ export default function App() {
       )}
 
       {modal === "standards" && (
-        <Modal title="The CreVid quality standard" eyebrow="PAPERMORPH DIRECTION · V1" onClose={() => setModal(null)} className="standards-modal">
+        <Modal title="CreVid Motion Standard" eyebrow="REFINED QUALITY RULES · V2" onClose={() => setModal(null)} className="standards-modal">
           <p className="modal-intro">Every generated scene must pass all six gates before it reaches the canvas. A failed gate is returned for repair—not hidden behind a success badge.</p>
           <div className="standards-grid">
             {STANDARDS.map((standard, index) => <div className="standard-item" key={standard.title}><span>0{index + 1}</span><div><strong>{standard.title}</strong><p>{standard.text}</p></div></div>)}
           </div>
-          <div className="modal-callout"><ShieldCheck size={18} /><div><strong>Alive. Composed. True. Smooth.</strong><p>Direction adapted from the supplied Papermorph animation kit, with deterministic SVG playback and reduced-motion support.</p></div></div>
+          <div className="modal-callout"><ShieldCheck size={18} /><div><strong>Alive. Composed. True. Smooth.</strong><p>CreVid’s own refined checks for deterministic SVG playback and reduced-motion support.</p></div></div>
           <button className="primary-modal-button" onClick={() => { setModal(null); void runQuality(); }}><ShieldCheck size={16} /> Re-run checks on this scene</button>
         </Modal>
       )}

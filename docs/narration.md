@@ -2,7 +2,7 @@
 
 **Documentation checked:** 20 December 2026
 
-Narration is opt-in and uses a **separate text-to-speech credential**. A scene-generation API key is never assumed to work for speech. Demo generation, silent MP4/WebM export, and JSON export need no narration key.
+Narration is opt-in and uses a **separate text-to-speech credential**. A scene-generation API key is never assumed to work for speech. Even at the same provider, access to a chat/text model does not guarantee access to a speech model. If one key explicitly enables both capabilities, enter it in both forms; CreVid stores the configurations separately. Check that the selected TTS model and voice are enabled for your account, then use **Save & test narration**. Demo generation, silent MP4/WebM export, and JSON export need no narration key.
 
 ## Configure a voice provider
 

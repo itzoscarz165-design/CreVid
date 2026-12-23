@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A keyboard-first AI motion chatbot with Papermorph-inspired animation quality control.",
+  "description": "A keyboard-first AI motion chatbot with refined animation quality control.",
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c red,blue \"tsx watch server/index.ts\" \"vite\"",
     "build": "tsc --noEmit && vite build",

@@ -1,6 +1,7 @@
 import {
   CheckCircle2,
   CircleAlert,
+  Clapperboard,
   Download,
   FileJson,
   Film,
@@ -205,6 +206,8 @@ export function ExportModal({ scene, quality, narrationConfig, onClose, onOpenNa
       className="export-modal"
     >
       <p className="modal-intro">Render the validated scene on this device. Video frames never leave your browser. Silent export makes no AI request; optional narration sends only the approved beat captions to your separately configured TTS provider.</p>
+
+      <div className="export-workspace-scene"><Clapperboard size={15} /><span>Exporting this chat’s workspace</span><strong>{scene.title}</strong></div>
 
       <div className={`export-quality ${quality.status === "passed" ? "passed" : "failed"}`}>
         {quality.status === "passed" ? <ShieldCheck size={17} /> : <CircleAlert size={17} />}

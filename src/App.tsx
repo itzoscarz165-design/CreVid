@@ -11,6 +11,7 @@ import {
   FolderOpen,
   Info,
   Keyboard,
+  KeyRound,
   Lightbulb,
   MessageSquarePlus,
   Mic2,
@@ -30,13 +31,14 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { QualityPanel } from "./components/QualityPanel.tsx";
+import { ApiKeysModal } from "./components/ApiKeysModal.tsx";
 import { AccountModal } from "./components/AccountModal.tsx";
 import { ConnectionModal } from "./components/ConnectionModal.tsx";
 import { NarrationModal } from "./components/NarrationModal.tsx";
 import { ExportModal } from "./components/ExportModal.tsx";
 import { Modal } from "./components/Modal.tsx";
 import { ScenePlayer } from "./components/ScenePlayer.tsx";
-import { downloadScene, readProjects, readProjectTombstones, writeProjects, writeProjectTombstones } from "./lib/projects.ts";
+import { downloadScene, readProjects, readProjectTombstones, upsertProject, writeProjects, writeProjectTombstones } from "./lib/projects.ts";
 import { onCloudAuthStateChange, syncCloudLibrary } from "./lib/cloudSync.ts";
 import { createDemoScene } from "../shared/demo.ts";
 import { reviewScene } from "../shared/quality.ts";
@@ -66,7 +68,7 @@ const STANDARDS = [
   { title: "Render budget", text: "Deterministic vector scenes with at most eight elements and 56 keyframes per beat." },
 ];
 
-type ModalName = "palette" | "standards" | "shortcuts" | "connection" | "narration" | "account" | "library" | "export" | null;
+type ModalName = "palette" | "standards" | "shortcuts" | "api-keys" | "connection" | "narration" | "account" | "library" | "export" | null;
 type CommandAction = { id: string; label: string; hint: string; icon: typeof Plus; run: () => void };
 
 const uid = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -77,6 +79,18 @@ const message = (role: ChatMessage["role"], content: string, error = false): Cha
   createdAt: new Date().toISOString(),
   error,
 });
+
+interface WorkspaceSnapshot {
+  scene: Scene;
+  quality: QualityReport;
+  messages: ChatMessage[];
+  input: string;
+}
+
+function createWorkspaceSnapshot(): WorkspaceSnapshot {
+  const scene = createDemoScene(WELCOME_PROMPT);
+  return { scene, quality: reviewScene(scene), messages: [], input: "" };
+}
 
 export default function App() {
   const [config, setConfig] = useState<PublicConfig>({
@@ -115,6 +129,13 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null);
   const generationTimerRef = useRef<number | null>(null);
   const generationIdRef = useRef(0);
+  const generatingRef = useRef(false);
+  const generatingWorkspaceRef = useRef<string | null>(null);
+  const qualityCheckingRef = useRef(false);
+  const qualityWorkspaceRef = useRef<string | null>(null);
+  const qualityRequestRef = useRef(0);
+  const draftRef = useRef<WorkspaceSnapshot | null>(null);
+  const inputDraftsRef = useRef<Map<string, string>>(new Map());
 
   const currentProject = projects.find((project) => project.id === currentProjectId);
 
@@ -130,21 +151,62 @@ export default function App() {
     setModal(name);
   }
 
+  function workspaceBusyBlocksSwitch(targetProjectId: string | null) {
+    const generatingElsewhere = generatingRef.current && generatingWorkspaceRef.current !== targetProjectId;
+    const checkingElsewhere = qualityCheckingRef.current && qualityWorkspaceRef.current !== targetProjectId;
+    if (!generatingElsewhere && !checkingElsewhere) return false;
+    notify("Stop or wait for this chat’s generation or quality check before switching workspaces", "info");
+    return true;
+  }
+
+  function rememberInput() {
+    inputDraftsRef.current.set(currentProjectId ?? "draft", input);
+  }
+
+  function cacheDraft() {
+    if (!currentProjectId) draftRef.current = { scene, quality, messages, input };
+  }
+
   function resetWorkspace(notifyUser = true) {
-    const nextScene = createDemoScene(WELCOME_PROMPT);
+    const next = createWorkspaceSnapshot();
     generationIdRef.current += 1;
+    qualityRequestRef.current += 1;
     abortRef.current?.abort();
     if (generationTimerRef.current) window.clearInterval(generationTimerRef.current);
     generationTimerRef.current = null;
     abortRef.current = null;
-    setScene(nextScene);
-    setQuality(reviewScene(nextScene));
-    setMessages([]);
+    generatingRef.current = false;
+    generatingWorkspaceRef.current = null;
+    qualityCheckingRef.current = false;
+    qualityWorkspaceRef.current = null;
+    draftRef.current = null;
+    inputDraftsRef.current.delete("draft");
+    setScene(next.scene);
+    setQuality(next.quality);
+    setMessages(next.messages);
     setCurrentProjectId(null);
-    setInput("");
+    setInput(next.input);
     setGenerating(false);
+    setQualityChecking(false);
     setModal(null);
     if (notifyUser) notify("New motion workspace ready", "info");
+  }
+
+  function openDraftWorkspace(openExport = false) {
+    if (workspaceBusyBlocksSwitch(null)) return;
+    if (!currentProjectId) {
+      setModal(openExport ? "export" : null);
+      return;
+    }
+    rememberInput();
+    const next = draftRef.current ?? createWorkspaceSnapshot();
+    draftRef.current = next;
+    setCurrentProjectId(null);
+    setScene(next.scene);
+    setQuality(next.quality);
+    setMessages(next.messages);
+    setInput(next.input);
+    setModal(openExport ? "export" : null);
   }
 
   function focusComposer() {
@@ -152,14 +214,21 @@ export default function App() {
     window.setTimeout(() => composerRef.current?.focus(), 60);
   }
 
-  function loadProject(project: Project) {
+  function loadProject(project: Project, openExport = false) {
+    if (workspaceBusyBlocksSwitch(project.id)) return;
+    if (currentProjectId === project.id) {
+      setModal(openExport ? "export" : null);
+      return;
+    }
+    rememberInput();
+    cacheDraft();
     setCurrentProjectId(project.id);
     setScene(project.scene);
     setQuality(reviewScene(project.scene));
     setMessages(project.messages);
-    setInput("");
-    setModal(null);
-    notify(`Opened “${project.title}”`, "info");
+    setInput(inputDraftsRef.current.get(project.id) ?? "");
+    setModal(openExport ? "export" : null);
+    if (!openExport) notify(`Opened “${project.title}”`, "info");
   }
 
   function deleteProject(id: string) {
@@ -204,7 +273,10 @@ export default function App() {
   }
 
   async function runQuality() {
-    if (qualityChecking) return;
+    if (qualityCheckingRef.current || generatingRef.current) return;
+    const requestId = ++qualityRequestRef.current;
+    qualityCheckingRef.current = true;
+    qualityWorkspaceRef.current = currentProjectId;
     setQualityChecking(true);
     try {
       const response = await fetch("/api/quality", {
@@ -213,6 +285,7 @@ export default function App() {
         body: JSON.stringify({ scene }),
       });
       const data = (await response.json()) as { quality?: QualityReport; error?: string };
+      if (requestId !== qualityRequestRef.current) return;
       if (!data.quality) throw new Error(data.error || "Quality review failed");
       setQuality(data.quality);
       notify(
@@ -220,20 +293,30 @@ export default function App() {
         data.quality.status === "passed" ? "success" : "error",
       );
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Quality review failed", "error");
+      if (requestId === qualityRequestRef.current) notify(error instanceof Error ? error.message : "Quality review failed", "error");
     } finally {
-      setQualityChecking(false);
+      if (requestId === qualityRequestRef.current) {
+        qualityCheckingRef.current = false;
+        qualityWorkspaceRef.current = null;
+        setQualityChecking(false);
+      }
     }
   }
 
   async function sendMessage(promptOverride?: string) {
     const content = (promptOverride ?? input).trim();
-    if (content.length < 2 || generating) return;
+    if (content.length < 2 || generatingRef.current) return;
+    generatingRef.current = true;
+    generatingWorkspaceRef.current = currentProjectId;
+    qualityRequestRef.current += 1;
+    qualityCheckingRef.current = false;
+    qualityWorkspaceRef.current = null;
     const userMessage = message("user", content);
     const previousMessages = messages;
     setMessages((current) => [...current, userMessage]);
     setInput("");
     setGenerating(true);
+    setQualityChecking(false);
     setGenerationStep(0);
     const generationId = ++generationIdRef.current;
     const controller = new AbortController();
@@ -267,7 +350,7 @@ export default function App() {
       const assistantMessage = message("assistant", data.reply);
       const nextMessages = [...previousMessages, userMessage, assistantMessage];
       const project: Project = {
-        id: uid(),
+        id: currentProjectId ?? uid(),
         title: parsed.data.title,
         prompt: content,
         scene: parsed.data,
@@ -276,9 +359,14 @@ export default function App() {
         mode: data.mode === "live" ? "live" : "demo",
         updatedAt: new Date().toISOString(),
       };
-      const nextProjects = [project, ...projects.filter((item) => item.id !== project.id)].slice(0, 8);
+      const nextProjects = upsertProject(projects, project);
       setProjects(nextProjects);
       writeProjects(nextProjects);
+      if (!currentProjectId) {
+        draftRef.current = null;
+        inputDraftsRef.current.delete("draft");
+      }
+      inputDraftsRef.current.set(project.id, "");
       setCurrentProjectId(project.id);
       setScene(parsed.data);
       setQuality(report);
@@ -297,6 +385,8 @@ export default function App() {
         if (generationTimerRef.current) window.clearInterval(generationTimerRef.current);
         generationTimerRef.current = null;
         abortRef.current = null;
+        generatingRef.current = false;
+        generatingWorkspaceRef.current = null;
         setGenerating(false);
       }
     }
@@ -311,6 +401,7 @@ export default function App() {
     { id: "library", label: "Open scene library", hint: `${projects.length} saved in this browser`, icon: FolderOpen, run: () => openModal("library") },
     { id: "standards", label: "Review quality standards", hint: "See all six enforced gates", icon: CheckCircle2, run: () => openModal("standards") },
     { id: "shortcuts", label: "Keyboard shortcuts", hint: "Player and workspace controls", icon: Keyboard, run: () => openModal("shortcuts") },
+    { id: "api-keys", label: "API keys & connections", hint: "0 for demo · 1 for live scenes · +1 separate narration key", icon: KeyRound, run: () => openModal("api-keys") },
     { id: "connection", label: "AI connection settings", hint: "Connect a local provider or manage your saved key", icon: Settings2, run: () => openModal("connection") },
     { id: "narration", label: "AI narration settings", hint: "Connect a separate text-to-speech provider", icon: Mic2, run: () => openModal("narration") },
     { id: "account", label: "Account & cloud library", hint: cloudUser ? `Signed in as ${cloudUser.email}` : "Optional Supabase sign-in and manual synchronization", icon: Cloud, run: () => openModal("account") },
@@ -360,7 +451,7 @@ export default function App() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, generating, generationStep]);
+  }, [messages, generating, generationStep, currentProjectId]);
 
   useEffect(() => {
     const composer = composerRef.current;
@@ -368,7 +459,7 @@ export default function App() {
       composer.style.height = "auto";
       composer.style.height = `${Math.min(composer.scrollHeight, 132)}px`;
     }
-  }, [input]);
+  }, [input, currentProjectId]);
 
   useEffect(() => {
     if (!toast) return;
@@ -400,6 +491,7 @@ export default function App() {
         <nav className="sidebar-nav" aria-label="Workspace">
           <div className="nav-label">WORKSPACE</div>
           <button className="nav-item active" onClick={focusComposer}><MessageSquarePlus size={17} /><span>Motion chat</span><span className="active-dot" /></button>
+          <button className="nav-item" onClick={() => openModal("api-keys")} aria-label="API keys & connections" title="API keys & connections"><KeyRound size={17} /><span>API keys</span><ChevronRight size={14} className="nav-chevron" /></button>
           <button className="nav-item" onClick={() => openModal("library")}><FolderOpen size={17} /><span>Scene library</span><span className="nav-count">{projects.length}</span></button>
           <button className="nav-item" onClick={() => openModal("standards")}><ShieldCheck size={17} /><span>Quality standards</span><ChevronRight size={14} className="nav-chevron" /></button>
         </nav>
@@ -439,6 +531,7 @@ export default function App() {
             <Search size={15} /><span>Search or jump to…</span><kbd>⌘ K</kbd>
           </button>
           <div className="topbar-actions">
+            <button className="api-keys-trigger" onClick={() => openModal("api-keys")} aria-label="API keys & connections" title="What, how many, and which API keys?"><KeyRound size={14} /><span>API keys</span></button>
             <button className={`connection-status ${config.mode}`} onClick={() => openModal("connection")} title="AI connection settings">
               <i />{config.mode === "live" ? config.model || "Live AI" : "Demo mode"}<ChevronRight size={12} />
             </button>
@@ -447,7 +540,27 @@ export default function App() {
           </div>
         </header>
 
-        <div className="workspace">
+        <nav className="workspace-tabbar" aria-label="Chat workspaces">
+          <div className="workspace-tabs">
+            <div className={`workspace-tab ${!currentProjectId ? "active" : ""}`}>
+              <button className="workspace-tab-open" onClick={() => openDraftWorkspace()} aria-current={!currentProjectId ? "page" : undefined} title="New chat workspace">
+                <MessageSquarePlus size={14} /><span>New chat</span>
+              </button>
+              <button className="workspace-tab-export" onClick={() => openDraftWorkspace(true)} aria-label="Export video from New chat" title="Export this chat’s video"><Download size={12} /></button>
+            </div>
+            {projects.map((project) => (
+              <div className={`workspace-tab ${currentProjectId === project.id ? "active" : ""}`} key={project.id}>
+                <button className="workspace-tab-open" onClick={() => loadProject(project)} aria-current={currentProjectId === project.id ? "page" : undefined} title={project.title}>
+                  <Clapperboard size={13} /><span>{project.title}</span>
+                </button>
+                <button className="workspace-tab-export" onClick={() => loadProject(project, true)} aria-label={`Export video from ${project.title}`} title={`Export ${project.title}`}><Download size={12} /></button>
+              </div>
+            ))}
+          </div>
+          <span className="workspace-tab-count">{projects.length}/8 chats</span>
+        </nav>
+
+        <div className="workspace" key={currentProjectId ?? "draft"}>
           <section className="chat-panel" aria-label="CreVid motion chat">
             <div className="chat-header">
               <div><h2>Motion chat</h2><p>Describe it. We’ll direct it.</p></div>
@@ -461,6 +574,9 @@ export default function App() {
                   <div className="eyebrow welcome-eyebrow">CREVID MOTION AI</div>
                   <h1>Give your idea<br /><em>motion.</em></h1>
                   <p className="welcome-copy">Describe a scene. I’ll storyboard it, animate it, and hold every frame to a strict quality bar.</p>
+                  <button className="welcome-key-guide" onClick={() => openModal("api-keys")}>
+                    <KeyRound size={15} /><span><strong>Start with 0 API keys</strong><small>Demo + silent export are ready · See what optional live features need</small></span><ChevronRight size={14} />
+                  </button>
                   <div className="suggestion-grid">
                     {SUGGESTIONS.map((suggestion) => (
                       <button key={suggestion.title} className="suggestion-card" onClick={() => void sendMessage(suggestion.prompt)} disabled={generating}>
@@ -619,6 +735,17 @@ export default function App() {
           onOpenNarration={() => openModal("narration")}
           onExportJson={exportCurrent}
           notify={notify}
+        />
+      )}
+
+      {modal === "api-keys" && (
+        <ApiKeysModal
+          config={config}
+          cloudUser={cloudUser}
+          onClose={() => setModal(null)}
+          onOpenConnection={() => openModal("connection")}
+          onOpenNarration={() => openModal("narration")}
+          onOpenAccount={() => openModal("account")}
         />
       )}
 

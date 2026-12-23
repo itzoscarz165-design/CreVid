@@ -2,7 +2,9 @@ import {
   ArrowUp,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   CircleAlert,
   Clapperboard,
   Cloud,
@@ -16,6 +18,10 @@ import {
   MessageSquarePlus,
   Mic2,
   MonitorPlay,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
   Rocket,
   Search,
@@ -49,6 +55,7 @@ import type { CloudUser } from "../shared/cloud.ts";
 import type { ChatMessage, ChatResponse, QualityReport, Scene } from "../shared/scene.ts";
 import type { Project, ProjectTombstone, PublicConfig, ToastMessage } from "./types.ts";
 import "./styles.css";
+import "./reference-theme.css";
 
 const WELCOME_PROMPT = "Create a 12-second animation about CreVid Studio";
 const GENERATION_STEPS = ["Reading your direction", "Storyboarding the beats", "Choreographing motion", "Running six quality gates"];
@@ -92,6 +99,23 @@ function createWorkspaceSnapshot(): WorkspaceSnapshot {
   return { scene, quality: reviewScene(scene), messages: [], input: "" };
 }
 
+function readUiPreference(key: string, fallback = false): boolean {
+  try {
+    const value = window.localStorage.getItem(key);
+    return value === null ? fallback : value === "true";
+  } catch {
+    return fallback;
+  }
+}
+
+function writeUiPreference(key: string, value: boolean): void {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // The controls still work for this session when browser storage is unavailable.
+  }
+}
+
 export default function App() {
   const [config, setConfig] = useState<PublicConfig>({
     mode: "demo",
@@ -121,6 +145,10 @@ export default function App() {
   const [generationStep, setGenerationStep] = useState(0);
   const [qualityChecking, setQualityChecking] = useState(false);
   const [modal, setModal] = useState<ModalName>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readUiPreference("crevid:ui:sidebar-collapsed"));
+  const [workspaceCollapsed, setWorkspaceCollapsed] = useState(() => readUiPreference("crevid:ui:workspace-collapsed"));
+  const [historyOpen, setHistoryOpen] = useState(() => readUiPreference("crevid:ui:history-open", true));
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [paletteIndex, setPaletteIndex] = useState(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -419,6 +447,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    writeUiPreference("crevid:ui:sidebar-collapsed", sidebarCollapsed);
+    writeUiPreference("crevid:ui:workspace-collapsed", workspaceCollapsed);
+    writeUiPreference("crevid:ui:history-open", historyOpen);
+  }, [sidebarCollapsed, workspaceCollapsed, historyOpen]);
+
+  useEffect(() => {
     if (!config.cloud.configured) {
       setCloudUser(null);
       return;
@@ -480,31 +514,60 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <button className="brand-button" onClick={() => resetWorkspace()} aria-label="CreVid Studio home">
-          <img src="/assets/crevid-logo.png" alt="CreVid Studio" />
-        </button>
-        <button className="new-scene-button" onClick={() => resetWorkspace()}>
+    <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""} ${workspaceCollapsed ? "workspace-collapsed" : ""}`}>
+      <aside className="sidebar" id="crevid-sidebar">
+        <div className="sidebar-header">
+          <button className="brand-button" onClick={() => resetWorkspace()} aria-label="CreVid Studio home" title="CreVid Studio home">
+            <img className="brand-full" src="/assets/crevid-logo.png" alt="" />
+            <img className="brand-compact" src="/assets/crevid-mark.png" alt="" />
+            <span className="brand-wordmark" aria-hidden="true">crevid.studio</span>
+          </button>
+          <button
+            className="icon-button sidebar-toggle"
+            onClick={() => setSidebarCollapsed((value) => !value)}
+            aria-label={sidebarCollapsed ? "Expand left sidebar" : "Minimize left sidebar"}
+            aria-expanded={!sidebarCollapsed}
+            aria-controls="crevid-sidebar"
+            title={sidebarCollapsed ? "Expand left sidebar" : "Minimize left sidebar"}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
+        </div>
+        <button className="new-scene-button" onClick={() => resetWorkspace()} title="New animation">
           <Plus size={17} /><span>New animation</span><span className="new-button-spark">✦</span>
         </button>
         <nav className="sidebar-nav" aria-label="Workspace">
           <div className="nav-label">WORKSPACE</div>
-          <button className="nav-item active" onClick={focusComposer}><MessageSquarePlus size={17} /><span>Motion chat</span><span className="active-dot" /></button>
+          <button className="nav-item active" onClick={focusComposer} title="Motion chat"><MessageSquarePlus size={17} /><span>Motion chat</span><span className="active-dot" /></button>
           <button className="nav-item" onClick={() => openModal("api-keys")} aria-label="API keys & connections" title="API keys & connections"><KeyRound size={17} /><span>API keys</span><ChevronRight size={14} className="nav-chevron" /></button>
-          <button className="nav-item" onClick={() => openModal("library")}><FolderOpen size={17} /><span>Scene library</span><span className="nav-count">{projects.length}</span></button>
-          <button className="nav-item" onClick={() => openModal("standards")}><ShieldCheck size={17} /><span>Quality standards</span><ChevronRight size={14} className="nav-chevron" /></button>
+          <button className="nav-item" onClick={() => openModal("library")} title="Scene library"><FolderOpen size={17} /><span>Scene library</span><span className="nav-count">{projects.length}</span></button>
+          <button className="nav-item" onClick={() => openModal("standards")} title="Quality standards"><ShieldCheck size={17} /><span>Quality standards</span><ChevronRight size={14} className="nav-chevron" /></button>
         </nav>
         <div className="recent-section">
-          <div className="nav-label">RECENT SCENES</div>
-          {projects.length === 0 ? (
-            <p className="recent-empty">Your generated scenes<br />will appear here.</p>
-          ) : projects.slice(0, 4).map((project) => (
-            <button key={project.id} className={`recent-item ${currentProjectId === project.id ? "active" : ""}`} onClick={() => loadProject(project)} title={project.title}>
-              <span className="recent-icon"><Clapperboard size={14} /></span>
-              <span>{project.title}</span>
-            </button>
-          ))}
+          <button className="recent-heading" onClick={() => setHistoryOpen((value) => !value)} aria-expanded={historyOpen} aria-controls="chat-history-list" title={historyOpen ? "Minimize chat history" : "Expand chat history"}>
+            <span className="nav-label">CHAT HISTORY</span>
+            {historyOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
+          {historyOpen && (
+            <>
+              <div className="recent-list" id="chat-history-list">
+                {projects.length === 0 ? (
+                  <p className="recent-empty">Your generated scenes<br />will appear here.</p>
+                ) : projects.slice(0, showAllHistory ? projects.length : 4).map((project) => (
+                  <button key={project.id} className={`recent-item ${currentProjectId === project.id ? "active" : ""}`} onClick={() => loadProject(project)} title={project.title}>
+                    <span className="recent-icon"><Clapperboard size={14} /></span>
+                    <span>{project.title}</span>
+                  </button>
+                ))}
+              </div>
+              {projects.length > 4 && (
+                <button className="recent-more" onClick={() => setShowAllHistory((value) => !value)} aria-expanded={showAllHistory}>
+                  {showAllHistory ? "See less" : "See more"}
+                  {showAllHistory ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                </button>
+              )}
+            </>
+          )}
         </div>
         <div className="sidebar-bottom">
           <button className="rules-card" onClick={() => openModal("standards")}>
@@ -524,7 +587,7 @@ export default function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumb">
-            <img className="mobile-brand" src="/assets/crevid-logo.png" alt="CreVid Studio" />
+            <span className="mobile-brand"><img src="/assets/crevid-mark.png" alt="CreVid Studio" /><span aria-hidden="true">crevid.studio</span></span>
             <span>Workspace</span><ChevronRight size={13} /><strong>{currentProject?.title || "Motion chat"}</strong>
           </div>
           <button className="command-trigger" onClick={() => openModal("palette")}>
@@ -537,6 +600,16 @@ export default function App() {
             </button>
             <span className="topbar-divider" />
             <button className="icon-button" onClick={() => openModal("shortcuts")} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Keyboard size={18} /></button>
+            <button
+              className="icon-button workspace-panel-toggle"
+              onClick={() => setWorkspaceCollapsed((value) => !value)}
+              aria-label={workspaceCollapsed ? "Expand workspace panel" : "Minimize workspace panel"}
+              aria-expanded={!workspaceCollapsed}
+              aria-controls="crevid-workspace-panel"
+              title={workspaceCollapsed ? "Expand workspace panel" : "Minimize workspace panel"}
+            >
+              {workspaceCollapsed ? <PanelRightOpen size={17} /> : <PanelRightClose size={17} />}
+            </button>
           </div>
         </header>
 
@@ -659,11 +732,11 @@ export default function App() {
             </div>
           </section>
 
-          <section className="studio-panel" aria-label="Live motion canvas">
+          <section className="studio-panel" id="crevid-workspace-panel" aria-label="Live motion canvas">
             <div className="studio-beams" aria-hidden="true" />
             <div className="studio-header">
               <div className="studio-heading">
-                <div className="eyebrow"><MonitorPlay size={13} /> LIVE CANVAS</div>
+                <div className="eyebrow"><MonitorPlay size={13} /> WORKSPACE · LIVE CANVAS</div>
                 <h2>{scene.title}</h2>
                 <p>{scene.summary}</p>
               </div>
@@ -685,6 +758,14 @@ export default function App() {
             <QualityPanel report={quality} checking={qualityChecking} onRerun={() => void runQuality()} onShowStandards={() => openModal("standards")} />
             <div className="player-hint"><Keyboard size={12} /> Space to play · ← → to seek · C for captions · F for fullscreen</div>
           </section>
+
+          <aside className="workspace-rail" aria-label="Minimized workspace controls">
+            <button className="icon-button" onClick={() => setWorkspaceCollapsed(false)} aria-label="Expand workspace panel from rail" title="Expand workspace panel"><PanelRightOpen size={17} /></button>
+            <span className="workspace-rail-divider" />
+            <button className="icon-button" onClick={() => openModal("export")} aria-label="Export current chat video" title="Export current chat video"><Download size={16} /></button>
+            <button className="icon-button" onClick={() => openModal("standards")} aria-label="Open quality standards from rail" title="Quality standards"><ShieldCheck size={16} /></button>
+            <span className="workspace-rail-label">WORKSPACE</span>
+          </aside>
         </div>
       </main>
 

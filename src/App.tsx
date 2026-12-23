@@ -55,7 +55,6 @@ import type { CloudUser } from "../shared/cloud.ts";
 import type { ChatMessage, ChatResponse, QualityReport, Scene } from "../shared/scene.ts";
 import type { Project, ProjectTombstone, PublicConfig, ToastMessage } from "./types.ts";
 import "./styles.css";
-import "./reference-theme.css";
 
 const WELCOME_PROMPT = "Create a 12-second animation about CreVid Studio";
 const GENERATION_STEPS = ["Reading your direction", "Storyboarding the beats", "Choreographing motion", "Running six quality gates"];
@@ -518,9 +517,7 @@ export default function App() {
       <aside className="sidebar" id="crevid-sidebar">
         <div className="sidebar-header">
           <button className="brand-button" onClick={() => resetWorkspace()} aria-label="CreVid Studio home" title="CreVid Studio home">
-            <img className="brand-full" src="/assets/crevid-logo.png" alt="" />
-            <img className="brand-compact" src="/assets/crevid-mark.png" alt="" />
-            <span className="brand-wordmark" aria-hidden="true">crevid.studio</span>
+            <img src="/assets/crevid-logo.png" alt="CreVid Studio" />
           </button>
           <button
             className="icon-button sidebar-toggle"
@@ -587,7 +584,7 @@ export default function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumb">
-            <span className="mobile-brand"><img src="/assets/crevid-mark.png" alt="CreVid Studio" /><span aria-hidden="true">crevid.studio</span></span>
+            <img className="mobile-brand" src="/assets/crevid-logo.png" alt="CreVid Studio" />
             <span>Workspace</span><ChevronRight size={13} /><strong>{currentProject?.title || "Motion chat"}</strong>
           </div>
           <button className="command-trigger" onClick={() => openModal("palette")}>
@@ -736,7 +733,7 @@ export default function App() {
             <div className="studio-beams" aria-hidden="true" />
             <div className="studio-header">
               <div className="studio-heading">
-                <div className="eyebrow"><MonitorPlay size={13} /> WORKSPACE · LIVE CANVAS</div>
+                <div className="eyebrow"><MonitorPlay size={13} /> LIVE CANVAS</div>
                 <h2>{scene.title}</h2>
                 <p>{scene.summary}</p>
               </div>

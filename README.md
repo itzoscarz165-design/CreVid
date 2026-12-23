@@ -21,7 +21,7 @@ npm run dev
 
 - Web app: `http://localhost:5173`
 - API: `http://localhost:3001`
-- No API key is required for the built-in demo director or silent local export.
+- No API key is required for the built-in demo or silent local export.
 
 For a local-only installation, copy `.env.example` to `.env` and keep `HOST=127.0.0.1`. This limits both servers to your PC. The default host remains `0.0.0.0` for compatible development previews; do not enter a real key through a shared preview or tunnel.
 
@@ -47,13 +47,15 @@ The connection dialogs explain which credentials each feature needs:
 
 | Feature | Credential required |
 | --- | --- |
-| Demo director, local library, silent export, JSON export | **0 keys** |
+| Built-in demo, local library, silent export, JSON export | **0 keys** |
 | Live scene generation | **1 scene-provider secret** |
 | AI narration | **1 separately configured narration-provider secret** |
 | Higher-resolution/frame-rate WebM | **0 additional keys** |
 | Cloud library | Server-configured **Supabase project URL + publishable/anon key**, plus your own account credentials |
 
 A scene-provider credential is never reused implicitly for narration. Supabase service-role/secret keys are rejected and must never reach a browser.
+
+**How to tell which key goes where:** check the selected model and API, not just the provider name or key format. Scene generation needs a **chat/text key** whose selected model supports Chat Completions and JSON output. Narration needs a **speech/TTS key** whose selected speech model and voice are enabled for the account and return audio. The same company does not guarantee both capabilities: a scene key may not include TTS access, and a TTS-only key cannot generate scenes. If one key explicitly includes both capabilities, you may enter it in both separate forms; CreVid never reuses it automatically. Confirm access in the provider dashboard, use **Save & test** for the specific configuration, and try the feature end to end; tests may incur a charge.
 
 ## Connect a scene-generation provider
 
@@ -117,7 +119,7 @@ The schema enables owner-only RLS policies and least-privilege authenticated gra
 
 - **Motion chat** — typed prompts or one-click creative directions generate a new three-beat scene.
 - **Separate chat workspaces** — horizontal chat tabs preserve each conversation’s messages, scene viewer, and per-chat video export, and keep unsent input while switching tabs; continuing a chat updates that workspace instead of duplicating it.
-- **API Keys overview** — a dedicated sidebar/top-bar destination explains 0/1/+1 key requirements, names provider choices, and links to each optional setup form.
+- **API Keys overview** — a dedicated sidebar/top-bar destination explains 0/1/+1 key requirements, distinguishes chat/JSON scene keys from speech/TTS narration keys, names provider choices, and links to each optional setup form.
 - **Local provider setup** — provider presets, write-only key storage, connection tests, and disconnect controls.
 - **Separate narration setup** — independent TTS credentials, provider compatibility controls, test/disconnect flows, and honest capability checks.
 - **Live SVG canvas** — deterministic animation with play/pause, seeking, beat navigation, speed, captions, restart, and fullscreen.
@@ -144,7 +146,7 @@ A scene only receives a passing score when every gate passes.
 | **Narration & captions** | Useful caption copy for every beat and captions enabled. |
 | **Render budget** | Deterministic vectors, at most eight elements and 56 keyframes per beat, limited path repaints, no external assets or scripts. |
 
-The rules are adapted from the supplied Papermorph kit’s core direction: **alive, composed, true, and smooth**. The scene contract lives in [`shared/scene.ts`](shared/scene.ts), the reviewer in [`shared/quality.ts`](shared/quality.ts), and the live director prompt in [`server/ai.ts`](server/ai.ts).
+The **CreVid Motion Standard** is an updated set of rules that refines animation ideas inspired by [Papermorph](https://github.com/DozenTwelve/Papermorph), adapted for CreVid’s deterministic scene format. The scene contract lives in [`shared/scene.ts`](shared/scene.ts), the reviewer in [`shared/quality.ts`](shared/quality.ts), and the live scene prompt in [`server/ai.ts`](server/ai.ts).
 
 Automated review samples transformed frames and checks the scene structure. It does not replace a human director’s final creative review.
 
@@ -169,7 +171,7 @@ Automated review samples transformed frames and checks the scene structure. It d
 
 ```text
 server/              Express API, provider/narration configuration, validation, security, and tests
-shared/              Scene, provider/narration/cloud contracts, demo director, and quality reviewer
+shared/              Scene, provider/narration/cloud contracts, built-in demo, and quality reviewer
 src/
   components/        Player, export, account/narration/provider setup, and accessible dialogs
   lib/               Local persistence, sync planning/adapter, audio mixing, and video encoding
@@ -225,7 +227,7 @@ npm run check
 
 This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, workspace project continuation/limits, payload sanitization, and production-safe lazy-chunk filenames.
 
-Browser verification is a separate release check. For this milestone, production Chromium checks covered independent two-chat workspaces, same-chat continuation, draft restoration, per-tab export selection, generation/quality-response isolation, the API Keys guide, and 390px mobile overflow, plus the account/narration/export dialogs, mocked Supabase Auth/REST upload/download/delete/outage flows, real narrated 720p30 and silent 1080p60 WebM downloads, displayed 360/720 frame-count assertions, metadata, seeking, chronological frames, full muted playback, clean endings, and decoded Opus alignment. Displayed/internal counts are not independent encoded-bitstream counts; `ffprobe` and `ffmpeg` were unavailable. **No real scene-provider, narration-provider, or Supabase request has succeeded.** Real account/model/provider/RLS validation remains a user-side release step.
+Browser verification is a separate release check. For this milestone, production Chromium checks covered independent two-chat workspaces, same-chat continuation, draft restoration, per-tab export selection, generation/quality-response isolation, scene-versus-narration key guidance in the overview and both setup forms, the CreVid Motion Standard rename, the Papermorph GitHub attribution link, and 390px mobile/dialog overflow, plus the account/narration/export dialogs, mocked Supabase Auth/REST upload/download/delete/outage flows, real narrated 720p30 and silent 1080p60 WebM downloads, displayed 360/720 frame-count assertions, metadata, seeking, chronological frames, full muted playback, clean endings, and decoded Opus alignment. Displayed/internal counts are not independent encoded-bitstream counts; `ffprobe` and `ffmpeg` were unavailable. **No real scene-provider, narration-provider, or Supabase request has succeeded.** Real account/model/provider/RLS validation remains a user-side release step.
 
 ## Deployment notes
 
@@ -247,6 +249,6 @@ Browser verification is a separate release check. For this milestone, production
 
 ## References and licenses
 
-The CreVid logo was supplied in Google Drive and processed for transparent use in `public/assets/`. The Raycast video was used only as UI inspiration and is not redistributed. The supplied Papermorph ZIP informed the animation and review rules; its reference archive and the downloaded video are intentionally excluded from Git.
+The CreVid logo was supplied in Google Drive and processed for transparent use in `public/assets/`. The Raycast video was used only as UI inspiration and is not redistributed. The CreVid Motion Standard refines general animation ideas inspired by [Papermorph](https://github.com/DozenTwelve/Papermorph); its supplied reference archive and the downloaded video are intentionally excluded from Git.
 
 Application code is available under the [MIT License](LICENSE). Inter is distributed under the SIL Open Font License, Lucide under ISC, React/Express/Zod/Supabase JS and the MP4/WebM muxers under MIT, and SoundTouch Core under MPL-2.0. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses/) for notices.

@@ -161,7 +161,7 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
       onConfigChange(saved);
       setApiKey("");
       setConfirmDisconnect(false);
-      setStatus({ type: "success", text: "Saved connection removed. Demo director is active." });
+      setStatus({ type: "success", text: "Saved connection removed. The built-in demo is active." });
       notify("AI provider disconnected", "info");
     } catch (error) {
       errorStatus(error);
@@ -173,14 +173,14 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
   return (
     <Modal
       title="AI connection"
-      eyebrow="LOCAL PROVIDER SETUP"
+      eyebrow="SCENE GENERATION · CHAT/TEXT + JSON KEY"
       onClose={() => { if (!busy) onClose(); }}
       className="connection-modal provider-setup-modal"
     >
       <div className={`connection-hero ${config.mode}`}>
         <span>{config.mode === "live" ? <Sparkles size={22} /> : <WandSparkles size={22} />}</span>
         <div>
-          <strong>{config.mode === "live" ? "Live AI configured" : "Demo director active"}</strong>
+          <strong>{config.mode === "live" ? "Live scene AI configured" : "Built-in demo active"}</strong>
           <p>{config.mode === "live"
             ? `${config.providerName || "Provider"} · ${config.model || "configured model"}. ${config.keySource === "environment" ? "Managed by environment variables." : "Saved only on the computer running CreVid."}`
             : "Create local storyboards now, or connect your own provider for live generation."}</p>
@@ -188,6 +188,10 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
       </div>
 
       <CredentialChecklist config={config} cloudUser={cloudUser} />
+      <div className="provider-purpose-note">
+        <Sparkles size={16} />
+        <div><strong>For scenes: use a chat/text key, not a TTS-only key</strong><p>The key must have access to the selected text model with Chat Completions and JSON output. Check model access in the provider dashboard; <strong>Save & test</strong> checks the connection and JSON response, then try a scene. Tests may incur a charge.</p></div>
+      </div>
 
       {config.setupError && <div className="provider-status error" role="alert"><CircleAlert size={16} /><span>{config.setupError}</span></div>}
       {environmentManaged && (
@@ -196,7 +200,7 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
 
       <form onSubmit={(event) => { void saveAndTest(event); }} className="provider-form" data-busy={busy ? "true" : "false"}>
         <label className="provider-field" htmlFor="provider-preset">
-          <span>Provider</span>
+          <span>Scene provider · chat/text model with JSON output</span>
           <select id="provider-preset" data-autofocus value={provider} onChange={(event) => selectProvider(event.target.value)} disabled={environmentManaged || Boolean(busy)}>
             {PROVIDER_PRESETS.map((item) => <option value={item.id} key={item.id}>{item.name}{item.status ? ` · ${item.status}` : ""}</option>)}
           </select>

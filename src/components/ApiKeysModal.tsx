@@ -1,7 +1,9 @@
 import {
   ArrowRight,
   CheckCircle2,
+  CircleAlert,
   Cloud,
+  Info,
   KeyRound,
   Mic2,
   ShieldCheck,
@@ -30,7 +32,7 @@ export function ApiKeysModal({ config, cloudUser, onClose, onOpenConnection, onO
     >
       <div className="api-keys-hero">
         <span><KeyRound size={22} /></span>
-        <div><strong>Start with 0 API keys</strong><p>The demo director, local library, JSON export, and silent video export already work. Add a key only for an optional live feature.</p></div>
+        <div><strong>Start with 0 API keys</strong><p>The built-in demo, local library, JSON export, and silent video export already work. Add a key only for an optional live feature.</p></div>
       </div>
 
       <div className="api-key-summary" aria-label="API key quick answer">
@@ -39,18 +41,37 @@ export function ApiKeysModal({ config, cloudUser, onClose, onOpenConnection, onO
         <div><strong>+1</strong><span>Separate narration key</span></div>
       </div>
 
+      <section className="key-compatibility-guide" aria-labelledby="key-compatibility-title">
+        <div className="key-compatibility-heading"><Info size={16} /><div><strong id="key-compatibility-title">How to tell which key is which</strong><p>Check the selected model and API—not just the provider name or the way the key looks.</p></div></div>
+        <div className="key-compatibility-grid">
+          <div>
+            <span>SCENE GENERATION</span>
+            <strong>Chat/text key → JSON scene</strong>
+            <p>OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Gemini, Azure OpenAI, or a custom compatible provider. Local Ollama can be keyless.</p>
+            <small>Needs Chat Completions and JSON output on the selected text model.</small>
+          </div>
+          <div>
+            <span>NARRATION</span>
+            <strong>Speech/TTS key → audio voice</strong>
+            <p>Groq TTS, Gemini TTS, ElevenLabs, legacy-marked OpenAI Speech, or a custom compatible gateway.</p>
+            <small>Needs a text-to-speech model and voice enabled for your account.</small>
+          </div>
+        </div>
+        <p className="key-compatibility-warning"><CircleAlert size={14} /><span><strong>Same company ≠ automatic compatibility.</strong> A scene key may not include TTS access, and a TTS-only key cannot generate scenes. If one key explicitly includes both capabilities, you may enter it in both forms; CreVid keeps them separate and never reuses it automatically. Confirm model access in the dashboard, then choose <strong>Save & test</strong> and try the feature; tests may incur a charge.</span></p>
+      </section>
+
       <div className="api-key-guide-grid">
         <section className="api-key-guide-card">
           <div className="api-key-card-heading"><span><Sparkles size={17} /></span><div><h3>Scene generation AI</h3><p>{config.mode === "live" ? "Connected" : "Optional · demo active"}</p></div></div>
           <strong className="api-key-card-count">1 key · choose one provider</strong>
-          <p>OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Gemini, Azure OpenAI, or a custom compatible provider. Local Ollama can be keyless. You do not need every provider.</p>
+          <p>For live Generate only. Use a chat/text model that returns JSON; a narration-only key will not work here. You do not need every provider.</p>
           <button className="secondary-modal-button" onClick={onOpenConnection}>{config.mode === "live" ? "Manage scene AI" : "Set up scene AI"}<ArrowRight size={13} /></button>
         </section>
 
         <section className="api-key-guide-card">
           <div className="api-key-card-heading"><span><Mic2 size={17} /></span><div><h3>AI narration voice</h3><p>{config.narration.configured ? "Connected · separate key" : "Optional · silent export active"}</p></div></div>
           <strong className="api-key-card-count">+1 separate TTS key</strong>
-          <p>Groq Text to Speech, Gemini, ElevenLabs, or a compatible custom gateway. This key is separate from scene generation; silent export needs none.</p>
+          <p>For spoken audio in Export only. Use a speech model and voice available to your account. Scene access does not guarantee narration access; silent export needs none.</p>
           <button className="secondary-modal-button" onClick={onOpenNarration}>{config.narration.configured ? "Manage narration" : "Set up narration"}<ArrowRight size={13} /></button>
         </section>
 

@@ -23,6 +23,6 @@ Transitive package licenses are available in their installed packages and throug
 
 - The CreVid Studio logo was supplied by the repository owner through Google Drive. Transparent derivatives are included in `public/assets/`; the original download is not committed.
 - The Raycast reference video was supplied for visual inspiration only. It is not included in this repository or the application bundle.
-- The supplied Papermorph ZIP informed general animation and review principles. No Papermorph source code, books, fonts, or reference archive are bundled in this application.
+- The supplied [Papermorph](https://github.com/DozenTwelve/Papermorph) reference material informed general animation and review principles. No Papermorph source code, books, fonts, or reference archive are bundled in this application.
 
 These notices do not relicense the supplied brand asset or third-party reference material.

@@ -53,7 +53,7 @@ function publicConfig() {
   const narration = getPublicNarrationSettings();
   const cloud = getPublicCloudSettings();
   try {
-    return { ...getPublicProviderSettings(), narration, cloud, rules: "papermorph-core-v1", qualityGates: 6 };
+    return { ...getPublicProviderSettings(), narration, cloud, rules: "crevid-motion-standard-v2", qualityGates: 6 };
   } catch (error) {
     return {
       narration,
@@ -68,7 +68,7 @@ function publicConfig() {
       keyRequired: true,
       authStyle: "bearer",
       tokenField: "max_tokens",
-      rules: "papermorph-core-v1",
+      rules: "crevid-motion-standard-v2",
       qualityGates: 6,
       setupError: error instanceof Error ? error.message : "The saved AI connection could not be read",
     };

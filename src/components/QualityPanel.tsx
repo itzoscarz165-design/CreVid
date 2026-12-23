@@ -1,4 +1,4 @@
-import { Check, ChevronRight, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, RefreshCw, ShieldCheck, X } from "lucide-react";
 import type { QualityReport } from "../../shared/scene.ts";
 
 interface QualityPanelProps {
@@ -40,6 +40,7 @@ export function QualityPanel({ report, checking, onRerun, onShowStandards }: Qua
           </div>
         ))}
       </div>
+      <p className="quality-attribution">CreVid’s updated rules refine ideas inspired by <a href="https://github.com/DozenTwelve/Papermorph" target="_blank" rel="noreferrer noopener">Papermorph on GitHub <ExternalLink size={10} /></a>.</p>
       <div className="quality-footer">
         <button className="text-button" onClick={onShowStandards}>
           Review standards <ChevronRight size={14} />

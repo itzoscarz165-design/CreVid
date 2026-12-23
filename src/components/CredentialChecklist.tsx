@@ -9,8 +9,8 @@ export function CredentialChecklist({ config, cloudUser = null }: { config: Publ
       title: "Scene generation AI",
       status: config.mode === "live" ? "Connected" : "Optional · Demo active",
       detail: config.mode === "live"
-        ? `${config.providerName || "Provider"} · ${config.keySource === "environment" ? "environment managed" : "1 key saved on this server"}`
-        : "Demo needs 0 keys. Add 1 provider key only for live Generate.",
+        ? `${config.providerName || "Provider"} · ${config.keySource === "environment" ? "environment managed" : "1 chat/text key saved on this server"}`
+        : "Demo needs 0 keys. For live Generate, use 1 chat/text key with JSON support—not a TTS-only key.",
       connected: config.mode === "live",
     },
     {
@@ -18,8 +18,8 @@ export function CredentialChecklist({ config, cloudUser = null }: { config: Publ
       title: "AI narration voice",
       status: config.narration.configured ? "Connected · separate key" : "Optional · not connected",
       detail: config.narration.configured
-        ? `${config.narration.providerName || "Narration provider"} · ${config.narration.model || "configured model"}`
-        : "Add 1 separate text-to-speech key for audio. Silent export needs none.",
+        ? `${config.narration.providerName || "Narration provider"} · ${config.narration.model || "configured speech model"}`
+        : "For spoken export, use 1 separate TTS key with speech-model access. A scene key may not work.",
       connected: config.narration.configured,
     },
     {
@@ -36,7 +36,7 @@ export function CredentialChecklist({ config, cloudUser = null }: { config: Publ
   ];
   return (
     <section className="credential-checklist" aria-label="Credential checklist">
-      <div className="credential-heading"><KeyRound size={15} /><div><strong>Which keys do you need?</strong><p>Demo + silent local export: <b>0 AI keys</b> · Live generation: <b>1</b> · AI narration: <b>+1 separate key</b>.</p></div></div>
+      <div className="credential-heading"><KeyRound size={15} /><div><strong>Which keys do you need?</strong><p>Demo + silent local export: <b>0 AI keys</b> · Live generation: <b>1</b> · AI narration: <b>+1 separate key</b>. Check the model/API, not just the provider name.</p></div></div>
       <div className="credential-rows">
         {rows.map((row) => (
           <div className="credential-row" key={row.title}>
@@ -46,7 +46,7 @@ export function CredentialChecklist({ config, cloudUser = null }: { config: Publ
           </div>
         ))}
       </div>
-      <p className="credential-footnote">AI keys are private and stored only on the CreVid server. Supabase uses a public publishable key plus row-level security—never a service-role key. Account passwords go only to Supabase.</p>
+      <p className="credential-footnote">A provider’s name alone does not prove compatibility. Confirm the selected model in its dashboard, then use Save & test. AI keys stay on the CreVid server; Supabase uses a public publishable key plus row-level security—never a service-role key. Account passwords go only to Supabase.</p>
     </section>
   );
 }

@@ -34,6 +34,13 @@ npm start
 
 The production server serves both the built client and the API on port `3000` by default. Set `HOST=127.0.0.1` for a local-only server and `PORT` to use another port.
 
+## Update a local copy
+
+You **do not need to download anything each time you start CreVid**. After installation, restart it with `npm run dev` (or `npm start` for a production build).
+
+- **Git clone:** update with `git pull`, then run `npm ci` when dependencies changed and restart the app.
+- **ZIP download:** you need a newer ZIP only when you want updated code, not for normal startups. Before replacing a ZIP folder, back up its `.crevid/` directory if you saved provider keys there. Your browser library is separate from the project folder; keep using the same browser profile and local port to retain it.
+
 ## Credential checklist
 
 The connection dialogs explain which credentials each feature needs:
@@ -109,6 +116,8 @@ The schema enables owner-only RLS policies and least-privilege authenticated gra
 ## What’s inside
 
 - **Motion chat** — typed prompts or one-click creative directions generate a new three-beat scene.
+- **Separate chat workspaces** — horizontal chat tabs preserve each conversation’s messages, scene viewer, and per-chat video export, and keep unsent input while switching tabs; continuing a chat updates that workspace instead of duplicating it.
+- **API Keys overview** — a dedicated sidebar/top-bar destination explains 0/1/+1 key requirements, names provider choices, and links to each optional setup form.
 - **Local provider setup** — provider presets, write-only key storage, connection tests, and disconnect controls.
 - **Separate narration setup** — independent TTS credentials, provider compatibility controls, test/disconnect flows, and honest capability checks.
 - **Live SVG canvas** — deterministic animation with play/pause, seeking, beat navigation, speed, captions, restart, and fullscreen.
@@ -214,9 +223,9 @@ Replace the example with a complete scene. Returns a fresh report, or `422` when
 npm run check
 ```
 
-This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, payload sanitization, and production-safe lazy-chunk filenames.
+This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, workspace project continuation/limits, payload sanitization, and production-safe lazy-chunk filenames.
 
-Browser verification is a separate release check. For this milestone, production Chromium checks covered the new account/narration/export dialogs, mocked Supabase Auth/REST upload/download/delete/outage flows, real narrated 720p30 and silent 1080p60 WebM downloads, displayed 360/720 frame-count assertions, metadata, seeking, chronological frames, full muted playback, clean endings, and decoded Opus alignment. Displayed/internal counts are not independent encoded-bitstream counts; `ffprobe` and `ffmpeg` were unavailable. **No real scene-provider, narration-provider, or Supabase request has succeeded.** Real account/model/provider/RLS validation remains a user-side release step.
+Browser verification is a separate release check. For this milestone, production Chromium checks covered independent two-chat workspaces, same-chat continuation, draft restoration, per-tab export selection, generation/quality-response isolation, the API Keys guide, and 390px mobile overflow, plus the account/narration/export dialogs, mocked Supabase Auth/REST upload/download/delete/outage flows, real narrated 720p30 and silent 1080p60 WebM downloads, displayed 360/720 frame-count assertions, metadata, seeking, chronological frames, full muted playback, clean endings, and decoded Opus alignment. Displayed/internal counts are not independent encoded-bitstream counts; `ffprobe` and `ffmpeg` were unavailable. **No real scene-provider, narration-provider, or Supabase request has succeeded.** Real account/model/provider/RLS validation remains a user-side release step.
 
 ## Deployment notes
 

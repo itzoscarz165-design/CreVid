@@ -104,6 +104,10 @@ export function writeProjectTombstones(tombstones: ProjectTombstone[]): boolean 
   }
 }
 
+export function upsertProject(projects: readonly Project[], project: Project): Project[] {
+  return [project, ...projects.filter((item) => item.id !== project.id)].slice(0, LOCAL_PROJECT_LIMIT);
+}
+
 export function downloadScene(project: Pick<Project, "title" | "scene" | "quality">): void {
   const blob = new Blob([JSON.stringify({ scene: project.scene, quality: project.quality }, null, 2)], {
     type: "application/json",

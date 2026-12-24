@@ -1,4 +1,5 @@
 import { boundsOverlap, elementBounds, pathLocalBounds, sampleTransform } from "./motion.ts";
+import { durationRange, safeFrame } from "./stage.ts";
 import type { Bounds } from "./motion.ts";
 import type { Beat, Element, QualityCheck, QualityReport, Scene } from "./scene.ts";
 
@@ -99,7 +100,10 @@ function result(
 function reviewTimeline(scene: Scene): QualityCheck {
   const issues: string[] = [];
   const total = scene.beats.reduce((sum, beat) => sum + beat.duration, 0);
-  if (scene.duration < 8 || scene.duration > 18) issues.push("Total runtime must be 8–18 seconds");
+  const limit = durationRange(scene.aspectRatio);
+  if (scene.duration < limit.min || scene.duration > limit.max) {
+    issues.push(`Total runtime must be ${limit.min}–${limit.max} seconds for ${scene.aspectRatio}`);
+  }
   if (Math.abs(total - scene.duration) > 0.01) issues.push("Beat durations do not match scene runtime");
 
   for (const beat of scene.beats) {
@@ -121,6 +125,7 @@ function reviewTimeline(scene: Scene): QualityCheck {
 
 function reviewComposition(scene: Scene): QualityCheck {
   const issues: string[] = [];
+  const safeBounds = safeFrame(scene.aspectRatio);
   for (const beat of scene.beats) {
     const times = Array.from(
       new Set([0, beat.duration / 2, beat.duration, ...beat.elements.flatMap((element) => element.keyframes.map((frame) => frame.at))]),
@@ -136,7 +141,7 @@ function reviewComposition(scene: Scene): QualityCheck {
         const transform = sampleTransform(element.keyframes, time);
         if (transform.opacity < 0.08) continue;
         const bounds = elementBounds(element, transform);
-        if (bounds.left < 56 || bounds.right > 1544 || bounds.top < 48 || bounds.bottom > 852) {
+        if (bounds.left < safeBounds.left || bounds.right > safeBounds.right || bounds.top < safeBounds.top || bounds.bottom > safeBounds.bottom) {
           issues.push(`${element.id} leaves the safe frame in ${beat.id}`);
           break;
         }

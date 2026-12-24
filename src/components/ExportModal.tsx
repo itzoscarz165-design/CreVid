@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { QualityReport, Scene } from "../../shared/scene.ts";
 import type { NarrationPublicConfig } from "../../shared/narration.ts";
+import { exportDimensions } from "../../shared/stage.ts";
 import type { ToastMessage } from "../types.ts";
 import { requestAndMixNarration } from "../lib/narrationAudio.ts";
 import { selectNarrationAudioConfig } from "../lib/audioExport.ts";
@@ -25,7 +26,6 @@ import {
   getVideoExportSupport,
   isVideoExportCancelled,
   renderSceneVideo,
-  resolutionDimensions,
   supportsVideoSettings,
   VIDEO_FORMATS,
 } from "../lib/videoExport.ts";
@@ -77,7 +77,8 @@ export function ExportModal({ scene, quality, narrationConfig, onClose, onOpenNa
   const previewUrlRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const dimensions = resolutionDimensions(resolution);
+  const dimensions = exportDimensions(resolution, scene.aspectRatio);
+  const portrait = scene.aspectRatio === "9:16";
   const formatLabel = format === "mp4" ? "MP4" : "WebM";
   const selectedMimeType = support.formats[format];
   const anyFormatSupported = Boolean(support.formats.mp4 || support.formats.webm);
@@ -254,8 +255,8 @@ export function ExportModal({ scene, quality, narrationConfig, onClose, onOpenNa
           <label className="export-field" htmlFor="export-resolution">
             <span>Resolution</span>
             <select id="export-resolution" value={resolution} onChange={(event) => { clearPreview(); setResolution(Number(event.target.value) as VideoResolution); }} disabled={busy}>
-              <option value={720}>1280 × 720 · HD</option>
-              <option value={1080}>1920 × 1080 · Full HD</option>
+              <option value={720}>{`${exportDimensions(720, scene.aspectRatio).width} × ${exportDimensions(720, scene.aspectRatio).height} · ${portrait ? "Vertical HD" : "HD"}`}</option>
+              <option value={1080}>{`${exportDimensions(1080, scene.aspectRatio).width} × ${exportDimensions(1080, scene.aspectRatio).height} · ${portrait ? "Vertical Full HD" : "Full HD"}`}</option>
             </select>
           </label>
           <label className="export-field" htmlFor="export-fps">
@@ -305,7 +306,7 @@ export function ExportModal({ scene, quality, narrationConfig, onClose, onOpenNa
         {result && !busy && (
           <div className="export-complete">
             <div className="export-complete-heading"><CheckCircle2 size={17} /><div><strong>Your video is ready</strong><span>{result.fileName} · {formatFileSize(result.blob.size)} · {result.frameCount} frames · {result.audioCodec ? `${result.audioCodec.toUpperCase()} narration` : "silent"}</span></div></div>
-            <video className="export-preview" src={result.url} controls playsInline preload="metadata" aria-label="Exported video preview" />
+            <video className="export-preview" style={{ aspectRatio: scene.aspectRatio.replace(":", " / ") }} src={result.url} controls playsInline preload="metadata" aria-label="Exported video preview" />
             {result.audioCodec && <p className="export-ai-disclosure"><Mic2 size={12} /> This video contains an AI-generated voice, not a human speaker.</p>}
             <a className="secondary-modal-button export-download-link" href={result.url} download={result.fileName}><Download size={14} /> Download again</a>
           </div>

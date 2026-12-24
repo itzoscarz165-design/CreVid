@@ -923,3 +923,10 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Vertical (9:16) short-form stage: keep the tall frame readable inside the studio panel. */
+.scene-frame.portrait { aspect-ratio: 9 / 16; width: min(100%, 360px); margin-inline: auto; border-radius: 12px 12px 0 0; }
+.player-shell:has(.scene-frame.portrait) { display: flex; flex-direction: column; align-items: center; }
+.player-shell:has(.scene-frame.portrait) .player-controls,
+.player-shell:has(.scene-frame.portrait) .beat-tabs { width: 100%; }
+@media (max-width: 600px) { .scene-frame.portrait { width: min(100%, 300px); } }

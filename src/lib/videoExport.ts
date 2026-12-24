@@ -5,6 +5,8 @@ import type { Element, Scene } from "../../shared/scene.ts";
 import { encodeNarrationTrack, selectNarrationAudioConfig } from "./audioExport.ts";
 import type { AudioChunkSink, NarrationAudioCodec, NarrationAudioEncoderConfig } from "./audioExport.ts";
 import { NARRATION_SAMPLE_RATE } from "./narrationAudio.ts";
+import { exportDimensions, stageDimensions } from "../../shared/stage.ts";
+import type { AspectRatio } from "../../shared/stage.ts";
 
 export const VIDEO_FORMATS = [
   { id: "mp4", label: "MP4", detail: "H.264 · 720p/1080p · 30/60 fps" },
@@ -52,8 +54,6 @@ export interface SceneSample {
   localTime: number;
 }
 
-const SCENE_WIDTH = 1600;
-const SCENE_HEIGHT = 900;
 const FONT_FAMILY = '"Inter Variable", Inter, "Segoe UI", Arial, sans-serif';
 
 function mp4CodecCandidates(resolution: VideoResolution, fps: VideoFps): string[] {
@@ -80,9 +80,10 @@ export async function selectMp4EncoderConfig(
   resolution: VideoResolution,
   fps: VideoFps,
   isConfigSupported?: EncoderSupportCheck,
+  aspectRatio: AspectRatio = "16:9",
 ): Promise<VideoEncoderConfig | null> {
   const supports = (config: VideoEncoderConfig) => checkEncoderConfig(config, isConfigSupported);
-  const { width, height } = resolutionDimensions(resolution);
+  const { width, height } = exportDimensions(resolution, aspectRatio);
   for (const codec of mp4CodecCandidates(resolution, fps)) {
     const config: VideoEncoderConfig = {
       codec,
@@ -106,8 +107,9 @@ export async function selectWebmEncoderConfig(
   resolution: VideoResolution,
   fps: VideoFps,
   isConfigSupported?: EncoderSupportCheck,
+  aspectRatio: AspectRatio = "16:9",
 ): Promise<VideoEncoderConfig | null> {
-  const { width, height } = resolutionDimensions(resolution);
+  const { width, height } = exportDimensions(resolution, aspectRatio);
   for (const codec of ["vp8", "vp09.00.10.08", "vp09.00.31.08"]) {
     const config: VideoEncoderConfig = {
       codec,
@@ -182,10 +184,9 @@ export function patchWebmDuration(buffer: ArrayBuffer, durationSeconds: number):
   new DataView(buffer).setFloat64(offset + marker.length, durationSeconds * 1000, false);
 }
 
+/** Landscape dimensions, kept for callers that only support the original 16:9 export. */
 export function resolutionDimensions(resolution: VideoResolution): { width: number; height: number } {
-  return resolution === 1080
-    ? { width: 1920, height: 1080 }
-    : { width: 1280, height: 720 };
+  return exportDimensions(resolution, "16:9");
 }
 
 export function createVideoFileName(title: string, format: VideoFormat): string {
@@ -351,12 +352,12 @@ function wrapText(context: CanvasRenderingContext2D, text: string, maxWidth: num
   return lines;
 }
 
-function drawCaptions(context: CanvasRenderingContext2D, text: string): void {
-  const fontSize = 22;
-  const lineHeight = 31;
-  const horizontalPadding = 18;
-  const verticalPadding = 11;
-  const maxTextWidth = 1240;
+function drawCaptions(context: CanvasRenderingContext2D, text: string, stage: { width: number; height: number }): void {
+  const fontSize = Math.round(Math.min(stage.width, stage.height) * 0.0244);
+  const lineHeight = Math.round(fontSize * 1.4);
+  const horizontalPadding = Math.round(fontSize * 0.82);
+  const verticalPadding = Math.round(fontSize * 0.5);
+  const maxTextWidth = stage.width * 0.775;
   context.save();
   context.font = `500 ${fontSize}px ${FONT_FAMILY}`;
   const lines = wrapText(context, text, maxTextWidth);
@@ -365,10 +366,10 @@ function drawCaptions(context: CanvasRenderingContext2D, text: string): void {
     return;
   }
   const textWidth = Math.max(...lines.map((line) => context.measureText(line).width));
-  const boxWidth = Math.min(1320, Math.max(320, textWidth + horizontalPadding * 2));
+  const boxWidth = Math.min(stage.width * 0.825, Math.max(stage.width * 0.2, textWidth + horizontalPadding * 2));
   const boxHeight = lines.length * lineHeight + verticalPadding * 2;
-  const x = (SCENE_WIDTH - boxWidth) / 2;
-  const y = Math.max(20, SCENE_HEIGHT - 28 - boxHeight);
+  const x = (stage.width - boxWidth) / 2;
+  const y = Math.max(stage.height * 0.022, stage.height - stage.height * 0.031 - boxHeight);
   roundedRectPath(context, x, y, boxWidth, boxHeight, 10);
   context.fillStyle = "rgba(6, 6, 8, 0.86)";
   context.fill();
@@ -379,12 +380,12 @@ function drawCaptions(context: CanvasRenderingContext2D, text: string): void {
   context.textAlign = "center";
   context.textBaseline = "top";
   lines.forEach((line, index) => {
-    context.fillText(line, SCENE_WIDTH / 2, y + verticalPadding + index * lineHeight);
+    context.fillText(line, stage.width / 2, y + verticalPadding + index * lineHeight);
   });
   context.restore();
 }
 
-/** Draw a deterministic frame in the same 1600×900 scene coordinate system as the SVG player. */
+/** Draw a deterministic frame in the same stage coordinate system as the SVG player. */
 export function drawSceneFrame(
   context: CanvasRenderingContext2D,
   scene: Scene,
@@ -394,26 +395,34 @@ export function drawSceneFrame(
   captions: boolean,
 ): void {
   const sample = sampleScene(scene, time);
+  const stage = stageDimensions(scene.aspectRatio);
   context.save();
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.globalAlpha = 1;
   context.globalCompositeOperation = "source-over";
   context.clearRect(0, 0, width, height);
-  context.scale(width / SCENE_WIDTH, height / SCENE_HEIGHT);
+  context.scale(width / stage.width, height / stage.height);
 
   context.fillStyle = scene.palette.background;
-  context.fillRect(0, 0, SCENE_WIDTH, SCENE_HEIGHT);
-  const gradient = context.createRadialGradient(1360, 36, 0, 1360, 36, 1520);
+  context.fillRect(0, 0, stage.width, stage.height);
+  const gradient = context.createRadialGradient(
+    stage.width * 0.85,
+    stage.height * 0.04,
+    0,
+    stage.width * 0.85,
+    stage.height * 0.04,
+    stage.width * 0.95,
+  );
   gradient.addColorStop(0, colorWithAlpha(scene.palette.accent, 0.12));
   gradient.addColorStop(0.48, colorWithAlpha(scene.palette.background, 0));
   gradient.addColorStop(1, colorWithAlpha(scene.palette.background, 0));
   context.fillStyle = gradient;
-  context.fillRect(0, 0, SCENE_WIDTH, SCENE_HEIGHT);
+  context.fillRect(0, 0, stage.width, stage.height);
 
   for (const element of sample.beat.elements) {
     drawElement(context, element, sample.localTime);
   }
-  if (captions && scene.captions) drawCaptions(context, sample.beat.narration);
+  if (captions && scene.captions) drawCaptions(context, sample.beat.narration, stage);
   context.restore();
 }
 
@@ -544,8 +553,8 @@ async function renderWebCodecs(
   height: number,
 ): Promise<{ blob: Blob; audioCodec: NarrationAudioCodec | null }> {
   const config = options.format === "mp4"
-    ? await selectMp4EncoderConfig(options.resolution, options.fps)
-    : await selectWebmEncoderConfig(options.resolution, options.fps);
+    ? await selectMp4EncoderConfig(options.resolution, options.fps, undefined, scene.aspectRatio)
+    : await selectWebmEncoderConfig(options.resolution, options.fps, undefined, scene.aspectRatio);
   throwIfCancelled(options.signal);
   if (!config) {
     const format = options.format === "mp4" ? "MP4" : "WebM";
@@ -640,7 +649,7 @@ export async function renderSceneVideo(scene: Scene, options: VideoExportOptions
   }
   if (typeof document === "undefined") throw new Error("Video export requires a browser canvas");
 
-  const { width, height } = resolutionDimensions(options.resolution);
+  const { width, height } = exportDimensions(options.resolution, scene.aspectRatio);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;

@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { clamp, sampleTransform } from "../../shared/motion.ts";
+import { stageDimensions } from "../../shared/stage.ts";
 import type { Element, Scene } from "../../shared/scene.ts";
 
 interface ScenePlayerProps {
@@ -103,6 +104,7 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
   const shellRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
   const gradientId = useId().replace(/:/g, "");
+  const stage = stageDimensions(scene.aspectRatio);
 
   const starts = useMemo(() => {
     let total = 0;
@@ -202,8 +204,8 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
       onKeyDown={handleKeys}
       aria-label="Motion scene player. Press question mark in the app for keyboard shortcuts."
     >
-      <div className="scene-frame">
-        <svg viewBox="0 0 1600 900" role="img" aria-label={`${scene.title}: ${beat.title}`}>
+      <div className={`scene-frame ${scene.aspectRatio === "9:16" ? "portrait" : ""}`}>
+        <svg viewBox={`0 0 ${stage.width} ${stage.height}`} role="img" aria-label={`${scene.title}: ${beat.title}`}>
           <defs>
             <radialGradient id={gradientId} cx="85%" cy="4%" r="95%">
               <stop offset="0%" stopColor={scene.palette.accent} stopOpacity="0.12" />
@@ -211,8 +213,8 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
               <stop offset="100%" stopColor={scene.palette.background} stopOpacity="0" />
             </radialGradient>
           </defs>
-          <rect width={1600} height={900} fill={scene.palette.background} />
-          <rect width={1600} height={900} fill={`url(#${gradientId})`} />
+          <rect width={stage.width} height={stage.height} fill={scene.palette.background} />
+          <rect width={stage.width} height={stage.height} fill={`url(#${gradientId})`} />
           {beat.elements.map((element) => <SceneElement key={element.id} element={element} time={renderedTime} />)}
         </svg>
         <div className="scene-overlay-top">

@@ -859,6 +859,62 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
   .quality-footer { margin-top: 4px; padding-top: 6px; }
 }
 
+/* Collapsible workspace controls; the original dark theme stays unchanged. */
+.sidebar-header { display: flex; align-items: center; gap: 5px; margin-bottom: 20px; }
+.sidebar-header .brand-button { flex: 1; min-width: 0; width: auto; margin: 0; }
+.sidebar-header .brand-button img { max-width: 100%; }
+.sidebar-toggle { flex: none; }
+.recent-heading { display: flex; align-items: center; width: 100%; padding: 0; color: #777781; text-align: left; background: transparent; border: 0; border-radius: 6px; }
+.recent-heading:hover { color: #d8d8de; background: #17171b; }
+.recent-heading .nav-label { flex: 1; margin: 0 10px 8px; color: inherit; }
+.recent-heading > svg { flex: none; margin: 0 9px 8px 0; }
+.recent-list { min-height: 0; }
+.recent-more { display: flex; align-items: center; gap: 5px; margin: 5px 8px; padding: 5px 7px; color: #74747e; font-size: 10px; background: transparent; border: 0; border-radius: 6px; }
+.recent-more:hover { color: #c9c9d0; background: #17171b; }
+.workspace-rail { display: none; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 12px 6px; background: var(--panel); border-left: 1px solid var(--border); }
+.workspace-rail-divider { width: 20px; height: 1px; background: var(--border); }
+.workspace-rail-label { margin-top: auto; color: var(--dim); font-size: 7px; font-weight: 700; letter-spacing: 1.4px; writing-mode: vertical-rl; }
+.workspace-panel-toggle { margin-left: 1px; }
+
+@media (min-width: 1081px) {
+  .app-shell { transition: grid-template-columns 180ms ease; }
+  .app-shell.sidebar-collapsed { grid-template-columns: 72px minmax(0, 1fr); }
+  .sidebar-collapsed .sidebar { align-items: center; padding: 16px 10px 12px; }
+  .sidebar-collapsed .sidebar-header { flex-direction: column; gap: 7px; margin-bottom: 14px; }
+  .sidebar-collapsed .sidebar-header .brand-button { flex: none; justify-content: center; width: 42px; height: 42px; padding: 0; }
+  .sidebar-collapsed .sidebar-header .brand-button img { width: 42px; max-width: none; height: 42px; object-fit: cover; object-position: left; }
+  .sidebar-collapsed .new-scene-button { justify-content: center; width: 42px; padding: 0; }
+  .sidebar-collapsed .new-scene-button span,
+  .sidebar-collapsed .nav-label,
+  .sidebar-collapsed .nav-item span,
+  .sidebar-collapsed .nav-item .nav-chevron,
+  .sidebar-collapsed .recent-section,
+  .sidebar-collapsed .rules-card,
+  .sidebar-collapsed .workspace-profile > div,
+  .sidebar-collapsed .workspace-profile > svg { display: none; }
+  .sidebar-collapsed .sidebar-nav { width: 100%; margin-top: 20px; }
+  .sidebar-collapsed .nav-item { justify-content: center; height: 42px; padding: 0; }
+  .sidebar-collapsed .workspace-profile { justify-content: center; width: 100%; padding-right: 0; padding-left: 0; }
+}
+
+@media (min-width: 901px) and (max-width: 1080px) {
+  .sidebar-header { flex-direction: column; gap: 7px; }
+  .sidebar-header .brand-button { flex: none; justify-content: center; width: 42px; padding: 0; }
+  .sidebar-toggle { display: none; }
+}
+
+@media (min-width: 901px) {
+  .workspace { transition: grid-template-columns 180ms ease; }
+  .app-shell.workspace-collapsed .workspace { grid-template-columns: minmax(0, 1fr) 48px; }
+  .app-shell.workspace-collapsed .studio-panel { display: none; }
+  .app-shell.workspace-collapsed .workspace-rail { display: flex; }
+  .app-shell.workspace-collapsed .chat-panel { border-right: 0; }
+}
+
+@media (max-width: 900px) {
+  .workspace-panel-toggle { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;

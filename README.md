@@ -2,7 +2,7 @@
 
 **Describe an idea. Direct a scene. Pass the quality bar.**
 
-CreVid Studio is a keyboard-first AI motion chatbot with a dark, Raycast-inspired workspace and the supplied CreVid Studio identity. It builds two formats: a landscape motion spot, and a vertical 9:16 paper-cut short built from layered, shadowed sheets. The left navigation, chat history, and right Workspace panel include collapsible controls; these choices are remembered in the browser. It turns a prompt into a deterministic, timed SVG scene, plays it in a live canvas, enforces six animation quality gates, and exports real local MP4 or WebM video.
+CreVid Studio is a keyboard-first AI motion chatbot with a dark, Raycast-inspired workspace and the supplied CreVid Studio identity. It builds two formats: a landscape motion spot, and a vertical 9:16 paper-cut short built from layered, shadowed sheets. The left navigation, chat history, right Workspace panel, and Live Canvas can be minimized; Live Canvas can also expand to fill the workspace, with a dedicated restore control when fully minimized. These choices are remembered in the browser. It turns a prompt into a deterministic, timed SVG scene, plays it in a live canvas, enforces six animation quality gates, and exports real local MP4 or WebM video.
 
 Optional features add higher-resolution/frame-rate WebM export, separately configured AI narration, and Supabase accounts with manual cloud-library synchronization. **The local demo and export workflow remains available without any key or account.**
 

@@ -871,10 +871,16 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
 .recent-list { min-height: 0; }
 .recent-more { display: flex; align-items: center; gap: 5px; margin: 5px 8px; padding: 5px 7px; color: #74747e; font-size: 10px; background: transparent; border: 0; border-radius: 6px; }
 .recent-more:hover { color: #c9c9d0; background: #17171b; }
-.workspace-rail { display: none; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 12px 6px; background: var(--panel); border-left: 1px solid var(--border); }
+.workspace-rail, .canvas-rail { display: none; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 12px 6px; background: var(--panel); border-left: 1px solid var(--border); }
 .workspace-rail-divider { width: 20px; height: 1px; background: var(--border); }
 .workspace-rail-label { margin-top: auto; color: var(--dim); font-size: 7px; font-weight: 700; letter-spacing: 1.4px; writing-mode: vertical-rl; }
 .workspace-panel-toggle { margin-left: 1px; }
+.app-shell.canvas-expanded .chat-panel,
+.app-shell.canvas-expanded .workspace-rail,
+.app-shell.canvas-expanded .canvas-rail { display: none; }
+.app-shell.canvas-minimized .studio-panel,
+.app-shell.canvas-minimized .workspace-rail { display: none; }
+.app-shell.canvas-minimized .chat-panel { display: flex; }
 
 @media (min-width: 1081px) {
   .app-shell { transition: grid-template-columns 180ms ease; }
@@ -909,10 +915,25 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
   .app-shell.workspace-collapsed .studio-panel { display: none; }
   .app-shell.workspace-collapsed .workspace-rail { display: flex; }
   .app-shell.workspace-collapsed .chat-panel { border-right: 0; }
+  .app-shell.canvas-expanded .workspace { grid-template-columns: minmax(0, 1fr); }
+  .app-shell.canvas-expanded .studio-panel { display: block; }
+  .app-shell.canvas-expanded .workspace-rail { display: none; }
+  .app-shell.canvas-minimized .workspace { grid-template-columns: minmax(0, 1fr) 48px; }
+  .app-shell.canvas-minimized .studio-panel,
+  .app-shell.canvas-minimized .workspace-rail { display: none; }
+  .app-shell.canvas-minimized .canvas-rail { display: flex; }
+  .app-shell.canvas-minimized .chat-panel { border-right: 0; }
 }
 
 @media (max-width: 900px) {
   .workspace-panel-toggle { display: none; }
+  .app-shell.canvas-minimized .canvas-rail { display: none; }
+}
+
+@media (max-width: 600px) {
+  .studio-actions > .canvas-expand-toggle,
+  .studio-actions > .canvas-minimize-toggle { display: inline-grid; }
+  .studio-heading { padding-right: 112px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

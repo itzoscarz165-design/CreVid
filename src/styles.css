@@ -875,6 +875,8 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
 .workspace-rail-divider { width: 20px; height: 1px; background: var(--border); }
 .workspace-rail-label { margin-top: auto; color: var(--dim); font-size: 7px; font-weight: 700; letter-spacing: 1.4px; writing-mode: vertical-rl; }
 .workspace-panel-toggle { margin-left: 1px; }
+.app-shell.canvas-expanded .chat-panel,
+.app-shell.canvas-expanded .workspace-rail { display: none; }
 
 @media (min-width: 1081px) {
   .app-shell { transition: grid-template-columns 180ms ease; }
@@ -909,10 +911,17 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
   .app-shell.workspace-collapsed .studio-panel { display: none; }
   .app-shell.workspace-collapsed .workspace-rail { display: flex; }
   .app-shell.workspace-collapsed .chat-panel { border-right: 0; }
+  .app-shell.canvas-expanded .workspace { grid-template-columns: minmax(0, 1fr); }
+  .app-shell.canvas-expanded .studio-panel { display: block; }
+  .app-shell.canvas-expanded .workspace-rail { display: none; }
 }
 
 @media (max-width: 900px) {
   .workspace-panel-toggle { display: none; }
+}
+
+@media (max-width: 600px) {
+  .studio-actions > .canvas-expand-toggle { display: inline-grid; }
 }
 
 @media (prefers-reduced-motion: reduce) {

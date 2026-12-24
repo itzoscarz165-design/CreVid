@@ -29,3 +29,13 @@ export function requestedDurationSeconds(prompt: string): number | null {
 export function isPaperRequest(prompt: string): boolean {
   return /\bpaper|papercut|paper[\s-]cut|stop[\s-]?motion|collage|cut[\s-]?out|tiktok|reels?\b|short[\s-]?form|shorts\b|vertical|9:16|portrait|upright/i.test(prompt);
 }
+
+/** A wider stage is only used when the prompt actually asks for one. */
+export function wantsLandscape(prompt: string): boolean {
+  return /\blandscape\b|\bwide[s]?\b|16:9|\bcinematic\b/i.test(prompt);
+}
+
+/** Puppet shorts need jointed characters, so they are requested by name rather than by "paper". */
+export function isPuppetRequest(prompt: string): boolean {
+  return /\bpuppets?\b|\bmarionette|cut[\s-]?out character|paper character|jointed|animated character|\bpaper puppet\b/i.test(prompt);
+}

@@ -7,6 +7,7 @@ same player, and the same local MP4/WebM export as every other scene.
 
 **What it is not:** this is cut-paper *motion graphics*, not a paper-puppet film. There are no
 characters, painted sets, textures, music, or camera moves. See [Limits](#limits) for the full list.
+For jointed characters and camera work, see [docs/puppet.md](puppet.md).
 
 ## Ask for it
 

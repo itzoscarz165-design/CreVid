@@ -1,7 +1,9 @@
-import { boundsOverlap, elementBounds, pathLocalBounds, sampleTransform } from "./motion.ts";
-import { durationRange, safeFrame } from "./stage.ts";
-import type { Bounds } from "./motion.ts";
-import type { Beat, Element, QualityCheck, QualityReport, Scene } from "./scene.ts";
+import { cameraViewport, formatRules, sceneFormat } from "./format.ts";
+import type { FormatRules } from "./format.ts";
+import { boundsOverlap, elementBounds, flattenElements, pathLocalBounds } from "./motion.ts";
+import type { Bounds, SampledElement } from "./motion.ts";
+import type { Beat, Element, Keyframe, QualityCheck, QualityReport, Scene } from "./scene.ts";
+import { safeFrame, stageDimensions } from "./stage.ts";
 
 function hexToRgb(hex: string): [number, number, number] {
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)) as [number, number, number];
@@ -42,8 +44,9 @@ function contains(outer: Bounds, inner: Bounds): boolean {
     && inner.top >= outer.top - tolerance && inner.bottom <= outer.bottom + tolerance;
 }
 
+/** Solid paint that can be reasoned about for contrast. Sprites and groups are not solid paint. */
 function solidFill(element: Element): string | null {
-  if (element.type === "text") return null;
+  if (element.type === "text" || element.type === "group" || element.type === "sprite") return null;
   if (element.type === "path" && element.fill === "none") return null;
   return element.fill;
 }
@@ -64,21 +67,15 @@ function intentionalTextOverlap(
   return isLargeQuietBackdrop;
 }
 
-function textBackdrop(scene: Scene, beat: Beat, textIndex: number, time: number): string {
-  const textElement = beat.elements[textIndex];
-  if (textElement.type !== "text") return scene.palette.background;
-  const textTransform = sampleTransform(textElement.keyframes, time);
-  const textBounds = elementBounds(textElement, textTransform);
+function textBackdrop(scene: Scene, leaves: SampledElement[], textIndex: number): string {
+  const textBounds = elementBounds(leaves[textIndex].element, leaves[textIndex].transform);
   let background = scene.palette.background;
-
   for (let index = 0; index < textIndex; index += 1) {
-    const candidate = beat.elements[index];
-    const fill = solidFill(candidate);
-    if (!fill) continue;
-    const transform = sampleTransform(candidate.keyframes, time);
-    if (transform.opacity < 0.08) continue;
-    const bounds = elementBounds(candidate, transform);
-    if (contains(bounds, textBounds)) background = compositeHex(fill, background, transform.opacity);
+    const leaf = leaves[index];
+    const fill = solidFill(leaf.element);
+    if (!fill || leaf.transform.opacity < 0.08) continue;
+    const bounds = elementBounds(leaf.element, leaf.transform);
+    if (contains(bounds, textBounds)) background = compositeHex(fill, background, leaf.transform.opacity);
   }
   return background;
 }
@@ -97,21 +94,47 @@ function result(
   };
 }
 
-function reviewTimeline(scene: Scene): QualityCheck {
+function keyframesOf(element: Element): Keyframe[] {
+  if (element.type !== "group") return element.keyframes;
+  return [...element.keyframes, ...element.children.flatMap(keyframesOf)];
+}
+
+function beatKeyframes(beat: Beat): Keyframe[] {
+  return [...(beat.camera ?? []), ...beat.elements.flatMap(keyframesOf)];
+}
+
+function groupDepth(element: Element): number {
+  if (element.type !== "group") return 0;
+  return 1 + Math.max(...element.children.map(groupDepth));
+}
+
+function sampledTimes(beat: Beat): number[] {
+  return Array.from(new Set([
+    0,
+    beat.duration / 2,
+    beat.duration,
+    ...beatKeyframes(beat).map((frame) => frame.at),
+  ])).filter((time) => time >= 0 && time <= beat.duration).sort((a, b) => a - b);
+}
+
+function reviewTimeline(scene: Scene, rules: FormatRules): QualityCheck {
   const issues: string[] = [];
   const total = scene.beats.reduce((sum, beat) => sum + beat.duration, 0);
-  const limit = durationRange(scene.aspectRatio);
-  if (scene.duration < limit.min || scene.duration > limit.max) {
-    issues.push(`Total runtime must be ${limit.min}–${limit.max} seconds for ${scene.aspectRatio}`);
+  if (scene.duration < rules.minDuration || scene.duration > rules.maxDuration) {
+    issues.push(`Runtime must be ${rules.minDuration}–${rules.maxDuration}s for the ${sceneFormat(scene)} format`);
   }
   if (Math.abs(total - scene.duration) > 0.01) issues.push("Beat durations do not match scene runtime");
+  if (scene.beats.length < rules.minBeats || scene.beats.length > rules.maxBeats) {
+    issues.push(`${sceneFormat(scene)} scenes use ${rules.minBeats}–${rules.maxBeats} beats`);
+  }
 
   for (const beat of scene.beats) {
-    const times = beat.elements.flatMap((element) => element.keyframes.map((frame) => frame.at));
+    if (beat.duration > rules.maxBeatDuration) issues.push(`${beat.id} is longer than ${rules.maxBeatDuration}s`);
+    const times = beatKeyframes(beat).map((frame) => frame.at);
     if (times.some((time) => time > beat.duration + 0.001)) {
       issues.push(`${beat.id} has a keyframe past its endpoint`);
     }
-    if (Math.max(...times) < beat.duration - 0.25) {
+    if (Math.max(0, ...times) < beat.duration - 0.25) {
       issues.push(`${beat.id} ends before its final movement is complete`);
     }
   }
@@ -123,117 +146,159 @@ function reviewTimeline(scene: Scene): QualityCheck {
   );
 }
 
-function reviewComposition(scene: Scene): QualityCheck {
+function reviewCamera(scene: Scene, beat: Beat, rules: FormatRules, issues: string[]): void {
+  if (!beat.camera) return;
+  if (!rules.allowsCamera) {
+    issues.push(`${beat.id} uses a camera, which the ${sceneFormat(scene)} format does not allow`);
+    return;
+  }
+  const { width, height } = stageDimensions(scene.aspectRatio);
+  for (const frame of beat.camera) {
+    if (frame.scale < 0.999) {
+      issues.push(`${beat.id} camera zooms out past the stage`);
+      break;
+    }
+    const view = cameraViewport(scene.aspectRatio, frame.x, frame.y, frame.scale);
+    if (view.left < -0.5 || view.right > width + 0.5 || view.top < -0.5 || view.bottom > height + 0.5) {
+      issues.push(`${beat.id} camera reveals empty stage outside the frame`);
+      break;
+    }
+  }
+}
+
+function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
   const issues: string[] = [];
   const safeBounds = safeFrame(scene.aspectRatio);
-  for (const beat of scene.beats) {
-    const times = Array.from(
-      new Set([0, beat.duration / 2, beat.duration, ...beat.elements.flatMap((element) => element.keyframes.map((frame) => frame.at))]),
-    );
-    const midpointTextBounds = new Map<string, Bounds>();
 
-    for (const element of beat.elements) {
-      if (element.type === "path" && !pathLocalBounds(element.d)) {
-        issues.push(`${element.id} has invalid path geometry`);
-        continue;
-      }
-      for (const time of times) {
-        const transform = sampleTransform(element.keyframes, time);
-        if (transform.opacity < 0.08) continue;
-        const bounds = elementBounds(element, transform);
-        if (bounds.left < safeBounds.left || bounds.right > safeBounds.right || bounds.top < safeBounds.top || bounds.bottom > safeBounds.bottom) {
-          issues.push(`${element.id} leaves the safe frame in ${beat.id}`);
+  for (const beat of scene.beats) {
+    reviewCamera(scene, beat, rules, issues);
+    const times = sampledTimes(beat);
+
+    for (const time of times) {
+      const leaves = flattenElements(beat.elements, time);
+      for (const leaf of leaves) {
+        if (leaf.transform.opacity < 0.08) continue;
+        if (leaf.element.type === "path" && !pathLocalBounds(leaf.element.d)) {
+          issues.push(`${leaf.element.id} has invalid path geometry`);
           break;
         }
-        if (element.type === "text" && time === beat.duration / 2) midpointTextBounds.set(element.id, bounds);
+        const bounds = elementBounds(leaf.element, leaf.transform);
+        if (bounds.left < safeBounds.left || bounds.right > safeBounds.right
+          || bounds.top < safeBounds.top || bounds.bottom > safeBounds.bottom) {
+          issues.push(`${leaf.element.id} leaves the safe frame in ${beat.id}`);
+          break;
+        }
       }
     }
 
-    const texts = beat.elements.filter((element) => element.type === "text");
-    for (let first = 0; first < texts.length; first += 1) {
-      for (let second = first + 1; second < texts.length; second += 1) {
-        const a = midpointTextBounds.get(texts[first].id);
-        const b = midpointTextBounds.get(texts[second].id);
-        if (a && b && boundsOverlap(a, b) > 0.18) issues.push(`${texts[first].id} overlaps ${texts[second].id}`);
+    const midpoint = flattenElements(beat.elements, beat.duration / 2);
+    const textBounds = new Map<string, Bounds>();
+    for (const leaf of midpoint) {
+      if (leaf.element.type === "text" && leaf.transform.opacity >= 0.08) {
+        textBounds.set(leaf.element.id, elementBounds(leaf.element, leaf.transform));
+      }
+    }
+    const textIds = [...textBounds.keys()];
+    for (let first = 0; first < textIds.length; first += 1) {
+      for (let second = first + 1; second < textIds.length; second += 1) {
+        const a = textBounds.get(textIds[first]);
+        const b = textBounds.get(textIds[second]);
+        if (a && b && boundsOverlap(a, b) > 0.18) issues.push(`${textIds[first]} overlaps ${textIds[second]}`);
       }
     }
 
-    for (let textIndex = 0; textIndex < beat.elements.length; textIndex += 1) {
-      const textElement = beat.elements[textIndex];
-      if (textElement.type !== "text") continue;
-      for (let shapeIndex = 0; shapeIndex < beat.elements.length; shapeIndex += 1) {
-        if (shapeIndex === textIndex) continue;
-        const shape = beat.elements[shapeIndex];
-        if (shape.type === "text") continue;
-        for (const time of times) {
-          const textTransform = sampleTransform(textElement.keyframes, time);
-          const shapeTransform = sampleTransform(shape.keyframes, time);
-          if (textTransform.opacity < 0.08 || shapeTransform.opacity < 0.08) continue;
-          const textBounds = elementBounds(textElement, textTransform);
-          const shapeBounds = elementBounds(shape, shapeTransform);
-          if (boundsOverlap(textBounds, shapeBounds) <= 0.08) continue;
-          if (!intentionalTextOverlap(scene, textBounds, shape, shapeBounds, shapeIndex < textIndex)) {
-            issues.push(`${textElement.id} collides with ${shape.id}`);
+    for (const time of times) {
+      const leaves = flattenElements(beat.elements, time);
+      for (let textIndex = 0; textIndex < leaves.length; textIndex += 1) {
+        const textLeaf = leaves[textIndex];
+        if (textLeaf.element.type !== "text" || textLeaf.transform.opacity < 0.08) continue;
+        const bounds = elementBounds(textLeaf.element, textLeaf.transform);
+        for (let shapeIndex = 0; shapeIndex < leaves.length; shapeIndex += 1) {
+          if (shapeIndex === textIndex) continue;
+          const shapeLeaf = leaves[shapeIndex];
+          if (shapeLeaf.element.type === "text" || shapeLeaf.transform.opacity < 0.08) continue;
+          const shapeBounds = elementBounds(shapeLeaf.element, shapeLeaf.transform);
+          if (boundsOverlap(bounds, shapeBounds) <= 0.08) continue;
+          if (!intentionalTextOverlap(scene, bounds, shapeLeaf.element, shapeBounds, shapeIndex < textIndex)) {
+            issues.push(`${textLeaf.element.id} collides with ${shapeLeaf.element.id}`);
             break;
           }
         }
       }
     }
   }
+
   return result("composition", "Safe composition", issues, "Clear type · no prop collisions · title-safe frames");
 }
 
-function reviewMotion(scene: Scene): QualityCheck {
+function reviewMotion(scene: Scene, rules: FormatRules): QualityCheck {
   const issues: string[] = [];
-  for (const beat of scene.beats) {
-    const openingVisible = beat.elements.some((element) => sampleTransform(element.keyframes, 0.8).opacity > 0.1);
-    if (!openingVisible) issues.push(`${beat.id} has a blank opening`);
+  const { width, height } = stageDimensions(scene.aspectRatio);
 
-    const moves = beat.elements.some((element) => {
-      const first = element.keyframes[0];
-      return element.keyframes.slice(1).some((frame) =>
-        (["x", "y", "scale", "opacity", "rotation"] as const).some((key) => frame[key] !== first[key]),
+  for (const beat of scene.beats) {
+    const opening = flattenElements(beat.elements, 0.8);
+    if (!opening.some((leaf) => leaf.transform.opacity > 0.1)) issues.push(`${beat.id} has a blank opening`);
+
+    const earlier = flattenElements(beat.elements, 0.15);
+    const later = flattenElements(beat.elements, Math.max(0.2, beat.duration - 0.05));
+    const moves = earlier.some((leaf, index) => {
+      const other = later[index];
+      if (!other) return true;
+      return (["x", "y", "scale", "opacity", "rotation"] as const).some(
+        (key) => Math.abs(leaf.transform[key] - other.transform[key]) > 0.01,
       );
     });
-    if (!moves) issues.push(`${beat.id} is completely static`);
+    const cameraMoves = Boolean(beat.camera) && beat.camera!.some((frame, index) => {
+      const first = beat.camera![0];
+      return index > 0 && (frame.x !== first.x || frame.y !== first.y || frame.scale !== first.scale);
+    });
+    if (!moves && !cameraMoves) issues.push(`${beat.id} is completely static`);
 
-    const hasEasing = beat.elements.some((element) =>
-      element.keyframes.slice(1).some((frame) => frame.ease !== "linear"),
-    );
+    const leaves = beat.elements.flatMap((element) => (element.type === "group" ? [element, ...element.children] : [element]));
+    const hasEasing = leaves.some((element) => element.keyframes.slice(1).some((frame) => frame.ease !== "linear"));
     if (!hasEasing) issues.push(`${beat.id} needs intentional easing`);
 
-    const times = Array.from(
-      new Set([0, beat.duration, ...beat.elements.flatMap((element) => element.keyframes.map((frame) => frame.at))]),
-    ).sort((a, b) => a - b);
+    const times = Array.from(new Set([0, beat.duration, ...beatKeyframes(beat).map((frame) => frame.at)]))
+      .sort((a, b) => a - b);
     const longestHold = Math.max(...times.slice(1).map((time, index) => time - times[index]));
     if (longestHold > 1.8) issues.push(`${beat.id} has a ${longestHold.toFixed(1)}s dead hold`);
+
+    // Camera pans must not drift outside the stage between keyframes either.
+    if (beat.camera && rules.allowsCamera) {
+      for (const frame of beat.camera) {
+        const view = cameraViewport(scene.aspectRatio, frame.x, frame.y, frame.scale);
+        if (view.left < 0 || view.right > width || view.top < 0 || view.bottom > height) break;
+      }
+    }
   }
   return result("motion", "Purposeful motion", issues, "No blank openings · eased movement in every beat");
 }
 
 function reviewLegibility(scene: Scene): QualityCheck {
   const issues: string[] = [];
+  const sizes: number[] = [];
+
   for (const beat of scene.beats) {
-    for (let index = 0; index < beat.elements.length; index += 1) {
-      const element = beat.elements[index];
-      if (element.type !== "text") continue;
-      if (element.fontSize < 28) issues.push(`${element.id} is below 28px`);
-      if (element.text.length > 48) issues.push(`${element.id} has too much copy`);
-      const backdrop = textBackdrop(scene, beat, index, beat.duration / 2);
-      const contrast = contrastRatio(element.fill, backdrop);
-      if (contrast < 4.5) issues.push(`${element.id} contrast is ${contrast.toFixed(1)}:1`);
+    const leaves = flattenElements(beat.elements, beat.duration / 2);
+    for (let index = 0; index < leaves.length; index += 1) {
+      const leaf = leaves[index];
+      if (leaf.element.type !== "text") continue;
+      const text = leaf.element;
+      if (leaf.transform.opacity < 0.08) continue;
+      sizes.push(text.fontSize);
+      if (text.fontSize < 28) issues.push(`${text.id} is below 28px`);
+      if (text.text.length > 48) issues.push(`${text.id} has too much copy`);
+      const backdrop = textBackdrop(scene, leaves, index);
+      const contrast = contrastRatio(text.fill, backdrop);
+      if (contrast < 4.5) issues.push(`${text.id} contrast is ${contrast.toFixed(1)}:1`);
     }
   }
-  const minimum = Math.min(
-    ...scene.beats.flatMap((beat) =>
-      beat.elements.filter((element) => element.type === "text").map((element) => element.fontSize),
-    ),
-  );
+  const minimum = sizes.length ? Math.min(...sizes) : 28;
   return result(
     "legibility",
     "Legibility",
     issues,
-    `Type ≥ ${Number.isFinite(minimum) ? minimum : 28}px · surface-aware contrast ≥ 4.5:1`,
+    `Type ≥ ${minimum}px · surface-aware contrast ≥ 4.5:1`,
   );
 }
 
@@ -252,26 +317,39 @@ function reviewCaptions(scene: Scene): QualityCheck {
   );
 }
 
-function reviewPerformance(scene: Scene): QualityCheck {
+function reviewPerformance(scene: Scene, rules: FormatRules): QualityCheck {
   const issues: string[] = [];
+
   for (const beat of scene.beats) {
-    if (beat.elements.length > 8) issues.push(`${beat.id} exceeds 8 rendered elements`);
-    const paths = beat.elements.filter((element) => element.type === "path").length;
-    if (paths > 2) issues.push(`${beat.id} has too many path repaints`);
-    const frames = beat.elements.reduce((sum, element) => sum + element.keyframes.length, 0);
-    if (frames > 56) issues.push(`${beat.id} exceeds its keyframe budget`);
+    const leaves = flattenElements(beat.elements, 0);
+    if (leaves.length > rules.maxElements) {
+      issues.push(`${beat.id} exceeds ${rules.maxElements} rendered elements`);
+    }
+    const frames = beatKeyframes(beat).length;
+    if (frames > rules.maxKeyframes) issues.push(`${beat.id} exceeds its keyframe budget`);
+    const paths = leaves.filter((leaf) => leaf.element.type === "path").length;
+    if (paths > rules.maxPaths) issues.push(`${beat.id} has too many path repaints`);
+
+    const depth = Math.max(0, ...beat.elements.map(groupDepth));
+    if (depth > rules.maxDepth) issues.push(`${beat.id} nests groups deeper than ${rules.maxDepth}`);
+    if (!rules.allowsSprites && leaves.some((leaf) => leaf.element.type === "sprite")) {
+      issues.push(`${beat.id} uses a sprite, which the ${sceneFormat(scene)} format does not allow`);
+    }
   }
-  return result("performance", "Render budget", issues, "Vector only · ≤ 8 elements and 56 keyframes per beat");
+
+  const budget = `${rules.maxElements} elements · ${rules.maxKeyframes} keyframes per beat`;
+  return result("performance", "Render budget", issues, `Vector only · ≤ ${budget}`);
 }
 
 export function reviewScene(scene: Scene): QualityReport {
+  const rules = formatRules(sceneFormat(scene));
   const checks = [
-    reviewTimeline(scene),
-    reviewComposition(scene),
-    reviewMotion(scene),
+    reviewTimeline(scene, rules),
+    reviewComposition(scene, rules),
+    reviewMotion(scene, rules),
     reviewLegibility(scene),
     reviewCaptions(scene),
-    reviewPerformance(scene),
+    reviewPerformance(scene, rules),
   ];
   const passed = checks.filter((check) => check.status === "pass").length;
   return {

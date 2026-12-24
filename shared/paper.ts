@@ -261,6 +261,7 @@ export function createPaperScene(prompt: string): Scene {
 
   const scene: Scene = {
     version: 1,
+    format: "paper",
     title,
     summary: `A vertical paper-cut short for “${title}”: flat sheets, offset shadows, and hand-cut slide motion across four beats.`,
     duration,

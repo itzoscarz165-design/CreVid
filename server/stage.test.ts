@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createDemoScene } from "../shared/demo.ts";
 import { reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
-import { durationRange, exportDimensions, safeFrame, stageDimensions } from "../shared/stage.ts";
+import { exportDimensions, safeFrame, stageDimensions } from "../shared/stage.ts";
 import type { Scene } from "../shared/scene.ts";
 
 const copy = (scene: Scene): Scene => structuredClone(scene);
@@ -21,11 +21,6 @@ test("export dimensions stay 720p/1080p on the short side", () => {
   assert.deepEqual(exportDimensions(1080), { width: 1920, height: 1080 });
   assert.deepEqual(exportDimensions(720, "9:16"), { width: 720, height: 1280 });
   assert.deepEqual(exportDimensions(1080, "9:16"), { width: 1080, height: 1920 });
-});
-
-test("vertical scenes may run longer than the landscape spot contract", () => {
-  assert.deepEqual(durationRange("16:9"), { min: 8, max: 18 });
-  assert.deepEqual(durationRange("9:16"), { min: 8, max: 30 });
 });
 
 test("the schema accepts 9:16 and rejects unknown aspect ratios", () => {
@@ -53,7 +48,11 @@ test("the timeline gate applies the runtime limit for the scene's format", () =>
   assert.equal(reviewScene(long).checks.find((check) => check.id === "timeline")?.status, "fail");
   assert.match(reviewScene(long).checks.find((check) => check.id === "timeline")?.detail ?? "", /8–18/);
 
+  // The runtime comes from the format, so the stage alone does not buy extra length.
   const vertical = { ...copy(long), aspectRatio: "9:16" as const };
-  const timeline = reviewScene(vertical).checks.find((check) => check.id === "timeline");
-  assert.doesNotMatch(timeline?.detail ?? "", /runtime/);
+  assert.match(reviewScene(vertical).checks.find((check) => check.id === "timeline")?.detail ?? "", /8–18/);
+
+  // A paper-cut scene of the same length is inside its own contract.
+  const paper = { ...copy(vertical), format: "paper" as const };
+  assert.doesNotMatch(reviewScene(paper).checks.find((check) => check.id === "timeline")?.detail ?? "", /Runtime must/);
 });

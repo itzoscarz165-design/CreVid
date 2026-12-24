@@ -32,6 +32,28 @@ function SceneElement({ element, time }: { element: Element; time: number }) {
   const transform = `translate(${frame.x} ${frame.y}) rotate(${frame.rotation}) scale(${frame.scale})`;
   const opacity = clamp(frame.opacity);
 
+  if (element.type === "group") {
+    // A joint: the group transform carries its parts, each part keeps its own keyframes.
+    return (
+      <g transform={transform} opacity={opacity}>
+        {element.children.map((child) => <SceneElement key={child.id} element={child} time={time} />)}
+      </g>
+    );
+  }
+  if (element.type === "sprite") {
+    return (
+      <image
+        href={element.src}
+        transform={transform}
+        opacity={opacity}
+        x={-element.width / 2}
+        y={-element.height / 2}
+        width={element.width}
+        height={element.height}
+        preserveAspectRatio="xMidYMid meet"
+      />
+    );
+  }
   if (element.type === "text") {
     return (
       <text
@@ -120,6 +142,10 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
   const beat = scene.beats[safeBeatIndex];
   const localTime = clamp(time - starts[safeBeatIndex], 0, beat.duration);
   const renderedTime = reducedMotion && !playing ? beat.duration : localTime;
+  const cameraFrame = beat.camera ? sampleTransform(beat.camera, renderedTime) : null;
+  const cameraTransform = cameraFrame
+    ? `translate(${stage.width / 2} ${stage.height / 2}) scale(${cameraFrame.scale}) translate(${-cameraFrame.x} ${-cameraFrame.y})`
+    : undefined;
 
   const seek = (value: number) => {
     const next = clamp(value, 0, scene.duration);
@@ -215,7 +241,9 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
           </defs>
           <rect width={stage.width} height={stage.height} fill={scene.palette.background} />
           <rect width={stage.width} height={stage.height} fill={`url(#${gradientId})`} />
-          {beat.elements.map((element) => <SceneElement key={element.id} element={element} time={renderedTime} />)}
+          <g transform={cameraTransform}>
+            {beat.elements.map((element) => <SceneElement key={element.id} element={element} time={renderedTime} />)}
+          </g>
         </svg>
         <div className="scene-overlay-top">
           <span>BEAT {String(safeBeatIndex + 1).padStart(2, "0")} / {String(scene.beats.length).padStart(2, "0")}</span>

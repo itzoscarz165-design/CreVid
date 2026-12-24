@@ -45,11 +45,3 @@ export function exportDimensions(resolution: ExportResolution, aspectRatio: Aspe
   }
   return resolution === 1080 ? { width: 1920, height: 1080 } : { width: 1280, height: 720 };
 }
-
-/**
- * Landscape spots stay inside the original 8–18 second contract. Vertical short-form scenes may run
- * up to 30 seconds, which is the length paper-cut shorts need without becoming a long-form format.
- */
-export function durationRange(aspectRatio: AspectRatio): { min: number; max: number } {
-  return { min: 8, max: aspectRatio === "9:16" ? 30 : 18 };
-}

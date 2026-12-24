@@ -121,7 +121,63 @@ export function estimateTextWidth(text: string, fontSize: number, fontWeight = 4
   return units * fontSize * (fontWeight >= 600 ? 1.08 : 1);
 }
 
-export function elementBounds(element: Element, transform: Transform): Bounds {
+/** Parent transform applied to a child transform (a puppet joint moving its parts). */
+export function composeTransforms(parent: Transform, child: Transform): Transform {
+  const radians = (parent.rotation * Math.PI) / 180;
+  const cosine = Math.cos(radians);
+  const sine = Math.sin(radians);
+  const scaledX = child.x * parent.scale;
+  const scaledY = child.y * parent.scale;
+  return {
+    x: parent.x + scaledX * cosine - scaledY * sine,
+    y: parent.y + scaledX * sine + scaledY * cosine,
+    scale: parent.scale * child.scale,
+    rotation: parent.rotation + child.rotation,
+    opacity: parent.opacity * child.opacity,
+  };
+}
+
+export interface SampledElement {
+  element: Element;
+  transform: Transform;
+  depth: number;
+}
+
+/** Flatten groups into painted leaves with absolute transforms, in paint order. */
+export function flattenElements(
+  elements: readonly Element[],
+  time: number,
+  parent?: Transform,
+  depth = 0,
+): SampledElement[] {
+  const sampled: SampledElement[] = [];
+  for (const element of elements) {
+    const local = sampleTransform(element.keyframes, time);
+    const transform = parent ? composeTransforms(parent, local) : local;
+    if (element.type === "group") {
+      sampled.push(...flattenElements(element.children, time, transform, depth + 1));
+    } else {
+      sampled.push({ element, transform, depth });
+    }
+  }
+  return sampled;
+}
+
+export function elementBounds(element: Element, transform: Transform, time = 0): Bounds {
+  if (element.type === "group") {
+    const leaves = flattenElements(element.children, time, transform);
+    if (!leaves.length) {
+      return { left: transform.x, right: transform.x, top: transform.y, bottom: transform.y };
+    }
+    const childBounds = leaves.map((leaf) => elementBounds(leaf.element, leaf.transform, time));
+    return {
+      left: Math.min(...childBounds.map((bounds) => bounds.left)),
+      right: Math.max(...childBounds.map((bounds) => bounds.right)),
+      top: Math.min(...childBounds.map((bounds) => bounds.top)),
+      bottom: Math.max(...childBounds.map((bounds) => bounds.bottom)),
+    };
+  }
+
   const stroke = "strokeWidth" in element ? element.strokeWidth || 0 : 0;
   if (element.type === "circle") {
     const radius = (element.radius + stroke / 2) * transform.scale;
@@ -139,13 +195,10 @@ export function elementBounds(element: Element, transform: Transform): Bounds {
     const height = element.fontSize * 1.2;
     const offsetX = element.anchor === "middle" ? -width / 2 : element.anchor === "end" ? -width : 0;
     local = { left: offsetX, right: offsetX + width, top: -height / 2, bottom: height / 2 };
-  } else if (element.type === "rect") {
-    local = {
-      left: -element.width / 2 - stroke / 2,
-      right: element.width / 2 + stroke / 2,
-      top: -element.height / 2 - stroke / 2,
-      bottom: element.height / 2 + stroke / 2,
-    };
+  } else if (element.type === "rect" || element.type === "sprite") {
+    const halfWidth = element.width / 2 + stroke / 2;
+    const halfHeight = element.height / 2 + stroke / 2;
+    local = { left: -halfWidth, right: halfWidth, top: -halfHeight, bottom: halfHeight };
   } else {
     local = pathLocalBounds(element.d) || {
       left: -stroke,

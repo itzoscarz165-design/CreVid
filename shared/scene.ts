@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SCENE_FORMATS } from "./format.ts";
 import { ASPECT_RATIOS } from "./stage.ts";
 
 export const hexColorSchema = z
@@ -9,7 +10,7 @@ export const easeSchema = z.enum(["linear", "ease-out", "ease-in-out", "spring"]
 
 export const keyframeSchema = z
   .object({
-    at: z.number().min(0).max(8),
+    at: z.number().min(0).max(12),
     x: z.number().min(-100).max(1700),
     y: z.number().min(-100).max(1700),
     scale: z.number().min(0.05).max(3),
@@ -40,73 +41,133 @@ const elementBase = {
   keyframes: keyframesSchema,
 };
 
-export const elementSchema = z.discriminatedUnion("type", [
-  z
-    .object({
-      ...elementBase,
-      type: z.literal("text"),
-      text: z.string().min(1).max(64),
-      fontSize: z.number().min(24).max(96),
-      fontWeight: z.number().min(400).max(800),
-      anchor: z.enum(["start", "middle", "end"]),
-      fill: hexColorSchema,
-    })
-    .strict(),
-  z
-    .object({
-      ...elementBase,
-      type: z.literal("rect"),
-      width: z.number().min(1).max(1600),
-      height: z.number().min(1).max(1600),
-      radius: z.number().min(0).max(80),
-      fill: hexColorSchema,
-      stroke: hexColorSchema.optional(),
-      strokeWidth: z.number().min(0).max(40).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      ...elementBase,
-      type: z.literal("circle"),
-      radius: z.number().min(2).max(400),
-      fill: hexColorSchema,
-      stroke: hexColorSchema.optional(),
-      strokeWidth: z.number().min(0).max(40).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      ...elementBase,
-      type: z.literal("path"),
-      d: z
-        .string()
-        .min(3)
-        .max(240)
-        .regex(/^[MmLlZz0-9 ,.-]+$/, "Use only M, L, Z path commands and numbers"),
-      fill: z.union([hexColorSchema, z.literal("none")]),
-      stroke: hexColorSchema,
-      strokeWidth: z.number().min(1).max(40),
-    })
-    .strict(),
+const textElementSchema = z
+  .object({
+    ...elementBase,
+    type: z.literal("text"),
+    text: z.string().min(1).max(64),
+    fontSize: z.number().min(24).max(96),
+    fontWeight: z.number().min(400).max(800),
+    anchor: z.enum(["start", "middle", "end"]),
+    fill: hexColorSchema,
+  })
+  .strict();
+
+const rectElementSchema = z
+  .object({
+    ...elementBase,
+    type: z.literal("rect"),
+    width: z.number().min(1).max(1600),
+    height: z.number().min(1).max(1600),
+    radius: z.number().min(0).max(80),
+    fill: hexColorSchema,
+    stroke: hexColorSchema.optional(),
+    strokeWidth: z.number().min(0).max(40).optional(),
+  })
+  .strict();
+
+const circleElementSchema = z
+  .object({
+    ...elementBase,
+    type: z.literal("circle"),
+    radius: z.number().min(2).max(400),
+    fill: hexColorSchema,
+    stroke: hexColorSchema.optional(),
+    strokeWidth: z.number().min(0).max(40).optional(),
+  })
+  .strict();
+
+const pathElementSchema = z
+  .object({
+    ...elementBase,
+    type: z.literal("path"),
+    d: z
+      .string()
+      .min(3)
+      .max(240)
+      .regex(/^[MmLlZz0-9 ,.-]+$/, "Use only M, L, Z path commands and numbers"),
+    fill: z.union([hexColorSchema, z.literal("none")]),
+    stroke: hexColorSchema,
+    strokeWidth: z.number().min(1).max(40),
+  })
+  .strict();
+
+/** A sprite must be a local, same-origin image; no remote URLs and no directory traversal. */
+export const spriteSrcSchema = z
+  .string()
+  .regex(/^\/assets\/[a-zA-Z0-9][\w.-]*\.(?:png|jpe?g|webp|svg)$/, "Sprites must reference a local /assets image");
+
+const spriteElementSchema = z
+  .object({
+    ...elementBase,
+    type: z.literal("sprite"),
+    src: spriteSrcSchema,
+    width: z.number().min(1).max(1600),
+    height: z.number().min(1).max(1600),
+  })
+  .strict();
+
+const groupElementSchema = z
+  .object({
+    ...elementBase,
+    type: z.literal("group"),
+    children: z.array(z.lazy(() => elementSchema)).min(2).max(16),
+  })
+  .strict();
+
+export type LeafElement =
+  | z.infer<typeof textElementSchema>
+  | z.infer<typeof rectElementSchema>
+  | z.infer<typeof circleElementSchema>
+  | z.infer<typeof pathElementSchema>;
+export type SpriteElement = z.infer<typeof spriteElementSchema>;
+export interface GroupElement {
+  id: string;
+  type: "group";
+  keyframes: Keyframe[];
+  children: Element[];
+}
+export type Element = LeafElement | SpriteElement | GroupElement;
+
+export const leafElementSchema = z.discriminatedUnion("type", [
+  textElementSchema,
+  rectElementSchema,
+  circleElementSchema,
+  pathElementSchema,
 ]);
+
+export const elementSchema = z.lazy(() =>
+  z.discriminatedUnion("type", [
+    textElementSchema,
+    rectElementSchema,
+    circleElementSchema,
+    pathElementSchema,
+    spriteElementSchema,
+    groupElementSchema,
+  ]),
+) as unknown as z.ZodType<Element>;
 
 export const beatSchema = z
   .object({
     id: z.string().regex(/^[a-zA-Z][\w-]{0,39}$/),
     title: z.string().min(3).max(48),
     narration: z.string().min(3).max(180),
-    duration: z.number().min(2.4).max(8),
-    elements: z.array(elementSchema).min(2).max(10),
+    duration: z.number().min(2.4).max(12),
+    elements: z.array(elementSchema).min(2).max(40),
+    /** Optional pan/zoom. x/y are the viewport centre; scale is the zoom (never below 1). */
+    camera: keyframesSchema.optional(),
   })
   .strict();
 
 export const sceneSchema = z
   .object({
     version: z.literal(1),
+    /** Defaults to "spot" so scenes saved before formats existed keep their contract. */
+    format: z.enum(SCENE_FORMATS).optional(),
     title: z.string().min(3).max(64),
     summary: z.string().min(10).max(180),
-    /** Schema ceiling; the quality reviewer enforces the format-specific 8–18s / 8–30s range. */
-    duration: z.number().min(6).max(30),
+    /** Schema ceiling; the quality reviewer enforces the per-format runtime. */
+    duration: z.number().min(6).max(90),
     aspectRatio: z.enum(ASPECT_RATIOS),
     captions: z.literal(true),
     palette: z
@@ -117,7 +178,7 @@ export const sceneSchema = z
         muted: hexColorSchema,
       })
       .strict(),
-    beats: z.array(beatSchema).min(2).max(6),
+    beats: z.array(beatSchema).min(2).max(12),
   })
   .strict()
   .superRefine((scene, context) => {
@@ -130,19 +191,22 @@ export const sceneSchema = z
     }
 
     const ids = new Set<string>();
+    const register = (id: string) => {
+      if (ids.has(id)) context.addIssue({ code: "custom", message: `Duplicate id: ${id}` });
+      ids.add(id);
+    };
+    const registerElement = (element: Element) => {
+      register(element.id);
+      if (element.type === "group") element.children.forEach(registerElement);
+    };
     for (const beat of scene.beats) {
-      for (const id of [beat.id, ...beat.elements.map((element) => element.id)]) {
-        if (ids.has(id)) {
-          context.addIssue({ code: "custom", message: `Duplicate id: ${id}` });
-        }
-        ids.add(id);
-      }
+      register(beat.id);
+      beat.elements.forEach(registerElement);
     }
   });
 
 export type Ease = z.infer<typeof easeSchema>;
 export type Keyframe = z.infer<typeof keyframeSchema>;
-export type Element = z.infer<typeof elementSchema>;
 export type Beat = z.infer<typeof beatSchema>;
 export type Scene = z.infer<typeof sceneSchema>;
 export type Palette = Scene["palette"];

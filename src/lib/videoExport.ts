@@ -25,6 +25,8 @@ export interface VideoExportOptions {
   fps: VideoFps;
   captions: boolean;
   audioSamples?: Float32Array;
+  /** Preloaded sprites for scenes that use image cut-outs. */
+  spriteImages?: Map<string, HTMLImageElement>;
   signal?: AbortSignal;
   onProgress?: (progress: number) => void;
   onStage?: (stage: VideoExportStage) => void;
@@ -257,18 +259,32 @@ function roundedRectPath(
   }
 }
 
-function drawElement(context: CanvasRenderingContext2D, element: Element, time: number): void {
+function drawElement(
+  context: CanvasRenderingContext2D,
+  element: Element,
+  time: number,
+  images?: Map<string, HTMLImageElement>,
+  inheritedAlpha = 1,
+): void {
   const frame = sampleTransform(element.keyframes, time);
   const opacity = clamp(frame.opacity);
   if (opacity <= 0) return;
 
   context.save();
-  context.globalAlpha = opacity;
+  context.globalAlpha = inheritedAlpha * opacity;
   context.translate(frame.x, frame.y);
   context.rotate((frame.rotation * Math.PI) / 180);
   context.scale(frame.scale, frame.scale);
 
-  if (element.type === "text") {
+  if (element.type === "group") {
+    for (const child of element.children) {
+      drawElement(context, child, time, images, inheritedAlpha * opacity);
+    }
+  } else if (element.type === "sprite") {
+    const image = images?.get(element.src);
+    if (!image) throw new Error(`The sprite ${element.src} is not available for export`);
+    context.drawImage(image, -element.width / 2, -element.height / 2, element.width, element.height);
+  } else if (element.type === "text") {
     context.fillStyle = element.fill;
     context.font = `${element.fontWeight} ${element.fontSize}px ${FONT_FAMILY}`;
     context.textAlign = element.anchor === "middle" ? "center" : element.anchor === "start" ? "left" : "right";
@@ -393,6 +409,7 @@ export function drawSceneFrame(
   width: number,
   height: number,
   captions: boolean,
+  images?: Map<string, HTMLImageElement>,
 ): void {
   const sample = sampleScene(scene, time);
   const stage = stageDimensions(scene.aspectRatio);
@@ -419,9 +436,17 @@ export function drawSceneFrame(
   context.fillStyle = gradient;
   context.fillRect(0, 0, stage.width, stage.height);
 
-  for (const element of sample.beat.elements) {
-    drawElement(context, element, sample.localTime);
+  context.save();
+  if (sample.beat.camera) {
+    const camera = sampleTransform(sample.beat.camera, sample.localTime);
+    context.translate(stage.width / 2, stage.height / 2);
+    context.scale(camera.scale, camera.scale);
+    context.translate(-camera.x, -camera.y);
   }
+  for (const element of sample.beat.elements) {
+    drawElement(context, element, sample.localTime, images);
+  }
+  context.restore();
   if (captions && scene.captions) drawCaptions(context, sample.beat.narration, stage);
   context.restore();
 }
@@ -458,7 +483,7 @@ async function writeFrames(
     throwIfCancelled(options.signal);
     // The last frame explicitly holds the resolved ending for one frame interval.
     const time = index === frameCount - 1 ? scene.duration : index / options.fps;
-    drawSceneFrame(context, scene, time, width, height, options.captions);
+    drawSceneFrame(context, scene, time, width, height, options.captions, options.spriteImages);
     await writeFrame(index);
     throwIfCancelled(options.signal);
     const progressStart = options.audioSamples ? 0.05 : 0;
@@ -637,6 +662,31 @@ async function renderWebCodecs(
   }
 }
 
+function collectSpriteSources(elements: readonly Element[]): string[] {
+  const sources: string[] = [];
+  for (const element of elements) {
+    if (element.type === "sprite") sources.push(element.src);
+    else if (element.type === "group") sources.push(...collectSpriteSources(element.children));
+  }
+  return sources;
+}
+
+async function loadSpriteImages(scene: Scene): Promise<Map<string, HTMLImageElement>> {
+  const sources = [...new Set(scene.beats.flatMap((beat) => collectSpriteSources(beat.elements)))];
+  const images = new Map<string, HTMLImageElement>();
+  await Promise.all(sources.map(async (source) => {
+    const image = new Image();
+    image.src = source;
+    try {
+      await image.decode();
+    } catch {
+      throw new Error(`The sprite ${source} could not be loaded, so the video was not exported`);
+    }
+    images.set(source, image);
+  }));
+  return images;
+}
+
 /** Render exact frame timestamps locally; no real-time capture, upload, or FFmpeg install is needed. */
 export async function renderSceneVideo(scene: Scene, options: VideoExportOptions): Promise<VideoExportResult> {
   scene = assertVideoExportScene(scene);
@@ -658,6 +708,9 @@ export async function renderSceneVideo(scene: Scene, options: VideoExportOptions
   const frameCount = videoFrameCount(scene, options.fps);
   options.onStage?.("preparing");
   options.onProgress?.(0);
+  const spriteImages = await loadSpriteImages(scene);
+  options.spriteImages = spriteImages;
+  throwIfCancelled(options.signal);
   throwIfCancelled(options.signal);
   if (document.fonts) {
     await document.fonts.ready;

@@ -1,6 +1,7 @@
 import { clamp, estimateTextWidth } from "./motion.ts";
 import { createPaperReply, createPaperScene } from "./paper.ts";
-import { isPaperRequest, requestedDurationSeconds, titleFromPrompt } from "./prompt.ts";
+import { createPuppetReply, createPuppetScene } from "./puppet.ts";
+import { isPaperRequest, isPuppetRequest, requestedDurationSeconds, titleFromPrompt, wantsLandscape } from "./prompt.ts";
 import { sceneSchema } from "./scene.ts";
 import type { Element, Keyframe, Scene } from "./scene.ts";
 import type { Transform } from "./motion.ts";
@@ -85,6 +86,8 @@ function sceneLabels(prompt: string): [string, string, string] {
 }
 
 export function createDemoScene(prompt: string): Scene {
+  // Jointed-character prompts get the puppet format before the flat paper-cut check.
+  if (isPuppetRequest(prompt)) return createPuppetScene(prompt, wantsLandscape(prompt) ? "16:9" : "9:16");
   // Vertical paper-cut prompts get their own stage and layout instead of the landscape template.
   if (isPaperRequest(prompt)) return createPaperScene(prompt);
 
@@ -172,6 +175,7 @@ export function createDemoScene(prompt: string): Scene {
 }
 
 export function createDemoReply(scene: Scene): string {
+  if (scene.format === "puppet") return createPuppetReply(scene);
   if (scene.aspectRatio === "9:16") return createPaperReply(scene);
   return `“${scene.title}” is storyboarded as ${scene.beats.length} connected beats. The preview is ready, and all six quality gates passed.`;
 }

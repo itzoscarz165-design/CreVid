@@ -153,7 +153,25 @@ function reviewCamera(scene: Scene, beat: Beat, rules: FormatRules, issues: stri
     return;
   }
   const { width, height } = stageDimensions(scene.aspectRatio);
-  for (const frame of beat.camera) {
+  // Sample between keyframes too: a pan can leave the stage mid-move even when both keys are legal.
+  const frames = beat.camera;
+  const samples: { x: number; y: number; scale: number }[] = [];
+  for (let index = 0; index < frames.length; index += 1) {
+    const frame = frames[index];
+    samples.push(frame);
+    const next = frames[index + 1];
+    if (!next) break;
+    const span = Math.max(1, Math.ceil((next.at - frame.at) * 4));
+    for (let step = 1; step < span; step += 1) {
+      const ratio = step / span;
+      samples.push({
+        x: frame.x + (next.x - frame.x) * ratio,
+        y: frame.y + (next.y - frame.y) * ratio,
+        scale: frame.scale + (next.scale - frame.scale) * ratio,
+      });
+    }
+  }
+  for (const frame of samples) {
     if (frame.scale < 0.999) {
       issues.push(`${beat.id} camera zooms out past the stage`);
       break;
@@ -166,12 +184,39 @@ function reviewCamera(scene: Scene, beat: Beat, rules: FormatRules, issues: stri
   }
 }
 
+/** Every joint must stay closed: its paint has to reach the pivot it rotates around. */
+function jointGaps(beat: Beat): string[] {
+  const issues: string[] = [];
+  const times = sampledTimes(beat);
+  const visit = (element: Element) => {
+    if (element.type !== "group") return;
+    for (const time of times) {
+      // Measured in the joint's own frame: a limb that does not reach 0,0 tears open at the pivot
+      // the moment the shot swings it.
+      const parts = flattenElements(element.children, time);
+      if (parts.length === 0) continue;
+      const closed = parts.some((part) => {
+        const bounds = elementBounds(part.element, part.transform, time);
+        return bounds.left - 0.5 <= 0 && bounds.right + 0.5 >= 0 && bounds.top - 0.5 <= 0 && bounds.bottom + 0.5 >= 0;
+      });
+      if (!closed) {
+        issues.push(`${beat.id} joint ${element.id} leaves a gap at its pivot`);
+        break;
+      }
+    }
+    element.children.forEach(visit);
+  };
+  beat.elements.forEach(visit);
+  return issues;
+}
+
 function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
   const issues: string[] = [];
   const safeBounds = safeFrame(scene.aspectRatio);
 
   for (const beat of scene.beats) {
     reviewCamera(scene, beat, rules, issues);
+    if (rules.maxDepth > 0) issues.push(...jointGaps(beat));
     const times = sampledTimes(beat);
 
     for (const time of times) {
@@ -231,9 +276,8 @@ function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
   return result("composition", "Safe composition", issues, "Clear type · no prop collisions · title-safe frames");
 }
 
-function reviewMotion(scene: Scene, rules: FormatRules): QualityCheck {
+function reviewMotion(scene: Scene): QualityCheck {
   const issues: string[] = [];
-  const { width, height } = stageDimensions(scene.aspectRatio);
 
   for (const beat of scene.beats) {
     const opening = flattenElements(beat.elements, 0.8);
@@ -262,14 +306,6 @@ function reviewMotion(scene: Scene, rules: FormatRules): QualityCheck {
       .sort((a, b) => a - b);
     const longestHold = Math.max(...times.slice(1).map((time, index) => time - times[index]));
     if (longestHold > 1.8) issues.push(`${beat.id} has a ${longestHold.toFixed(1)}s dead hold`);
-
-    // Camera pans must not drift outside the stage between keyframes either.
-    if (beat.camera && rules.allowsCamera) {
-      for (const frame of beat.camera) {
-        const view = cameraViewport(scene.aspectRatio, frame.x, frame.y, frame.scale);
-        if (view.left < 0 || view.right > width || view.top < 0 || view.bottom > height) break;
-      }
-    }
   }
   return result("motion", "Purposeful motion", issues, "No blank openings · eased movement in every beat");
 }
@@ -346,7 +382,7 @@ export function reviewScene(scene: Scene): QualityReport {
   const checks = [
     reviewTimeline(scene, rules),
     reviewComposition(scene, rules),
-    reviewMotion(scene, rules),
+    reviewMotion(scene),
     reviewLegibility(scene),
     reviewCaptions(scene),
     reviewPerformance(scene, rules),

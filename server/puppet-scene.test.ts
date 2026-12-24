@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createDemoReply, createDemoScene } from "../shared/demo.ts";
+import { formatRules, sceneFormat } from "../shared/format.ts";
+import { createPuppetScene } from "../shared/puppet.ts";
+import { reviewScene } from "../shared/quality.ts";
+import { sceneSchema } from "../shared/scene.ts";
+import type { Element, Scene } from "../shared/scene.ts";
+
+type Group = Extract<Element, { type: "group" }>;
+
+const copy = (): Scene => structuredClone(createDemoScene("Make a 36-second paper puppet short about a fox crossing a river"));
+
+const PUPPET_PROMPTS = [
+  "Make a 36-second paper puppet short about a fox crossing a river",
+  "Create a paper puppet animation about a lighthouse keeper",
+  "Animate a cut-out character short about a paper bird",
+  "Make a puppet short about a tiny robot",
+  "Make a jointed puppet video about a paper whale",
+];
+
+const leafCount = (element: Element): number =>
+  element.type === "group" ? element.children.reduce((count, child) => count + leafCount(child), 0) : 1;
+const keyCount = (element: Element): number =>
+  element.keyframes.length + (element.type === "group" ? element.children.reduce((count, child) => count + keyCount(child), 0) : 0);
+
+const findGroup = (scene: Scene, beatIndex: number, id: string): Group => {
+  const search = (elements: Element[]): Element | undefined => {
+    for (const element of elements) {
+      if (element.id === id) return element;
+      if (element.type === "group") {
+        const nested = search(element.children);
+        if (nested) return nested;
+      }
+    }
+    return undefined;
+  };
+  const found = search(scene.beats[beatIndex].elements);
+  assert.ok(found && found.type === "group", `${id} should be a joint`);
+  return found as Group;
+};
+
+test("puppet prompts produce a jointed vertical short that passes every gate", () => {
+  for (const prompt of PUPPET_PROMPTS) {
+    const scene = createDemoScene(prompt);
+    const report = reviewScene(scene);
+    assert.equal(scene.format, "puppet", prompt);
+    assert.equal(scene.aspectRatio, "9:16", prompt);
+    assert.equal(scene.beats.length, 6, prompt);
+    assert.equal(report.status, "passed", `${prompt}: ${JSON.stringify(report.checks)}`);
+    assert.equal(report.score, 100, prompt);
+  }
+});
+
+test("puppet runtime honors the request and clamps to the 24–48 second demo range", () => {
+  const cases: Array<[string, number]> = [
+    ["Make a 36-second paper puppet short about a fox", 36],
+    ["Make a 30-second puppet short about a fox", 30],
+    ["Make a 10-second puppet short about a fox", 24],
+    ["Make a 90-second puppet short about a fox", 48],
+    ["Make a paper puppet short about a fox", 36],
+  ];
+  for (const [prompt, expected] of cases) {
+    const scene = createDemoScene(prompt);
+    assert.equal(scene.duration, expected, prompt);
+    const total = scene.beats.reduce((sum, beat) => sum + beat.duration, 0);
+    assert.ok(Math.abs(total - scene.duration) < 0.01, prompt);
+    const rules = formatRules("puppet");
+    for (const beat of scene.beats) {
+      assert.ok(beat.duration >= 2.4 && beat.duration <= rules.maxBeatDuration, `${prompt}: beat ${beat.id} is ${beat.duration}s`);
+    }
+  }
+});
+
+test("the rig is built from nested joints with local part offsets", () => {
+  const scene = copy();
+  for (const [index, beat] of scene.beats.entries()) {
+    const ids = beat.elements.map((element) => element.id);
+    const rootId = ids.find((id) => id.endsWith("puppet"));
+    assert.ok(rootId, `${beat.id} needs a puppet root joint`);
+    const puppet = findGroup(scene, index, rootId!);
+    assert.ok(puppet.children.length >= 6, `${beat.id} rig has ${puppet.children.length} parts`);
+
+    const joints = puppet.children.filter((child): child is Group => child.type === "group");
+    assert.ok(joints.length >= 5, `${beat.id} needs jointed limbs`);
+
+    const head = findGroup(scene, index, `${headPrefix(beat.id)}head`);
+    const eye = head.children.find((child) => child.id.endsWith("eye-left"));
+    assert.ok(eye && eye.type === "circle");
+    assert.ok(eye.keyframes.every((frame) => frame.y < 0), "eyes sit above the head pivot");
+
+    // A shoulder joint carries its part to the side of the pivot, in joint-local space.
+    const arm = findGroup(scene, index, `${headPrefix(beat.id)}arm-left`);
+    const part = arm.children[0];
+    assert.ok(part.keyframes.every((frame) => frame.x < 0), "the arm part sits left of its pivot");
+  }
+});
+
+/** Every shot prefixes its ids with the beat's own short namespace. */
+function headPrefix(beatId: string): string {
+  const names: Record<string, string> = { arrival: "b1-", idea: "b2-", walk: "b3-", wall: "b4-", leap: "b5-", settle: "b6-" };
+  return names[beatId];
+}
+
+test("every shot is framed by its own camera and the camera moves", () => {
+  const scene = copy();
+  for (const beat of scene.beats) {
+    assert.ok(beat.camera && beat.camera.length >= 3, `${beat.id} needs a camera`);
+    const first = beat.camera![0];
+    const moved = beat.camera!.some((frame) => frame.x !== first.x || frame.y !== first.y || frame.scale !== first.scale);
+    assert.ok(moved, `${beat.id} camera never moves`);
+    for (const frame of beat.camera!) {
+      assert.ok(frame.scale >= 1, `${beat.id} zooms out past the stage`);
+      assert.ok(frame.at >= 0 && frame.at <= beat.duration + 0.01, `${beat.id} camera key past the beat`);
+    }
+  }
+});
+
+test("a joint that does not reach its pivot fails the composition gate", () => {
+  const scene = copy();
+  const arm = findGroup(scene, 0, "b1-arm-left");
+  const part = arm.children[0];
+  part.keyframes = part.keyframes.map((frame) => ({ ...frame, x: frame.x - 220 }));
+  const composition = reviewScene(scene).checks.find((check) => check.id === "composition");
+  assert.equal(composition?.status, "fail");
+  assert.match(composition?.detail ?? "", /leaves a gap at its pivot/);
+});
+
+test("camera keys are reviewed at keyframes and between them", () => {
+  const outside = copy();
+  const frames = outside.beats[2].camera!;
+  frames[frames.length - 1] = { ...frames[frames.length - 1], x: 40 };
+  const outsideReport = reviewScene(outside).checks.find((check) => check.id === "composition");
+  assert.equal(outsideReport?.status, "fail");
+  assert.match(outsideReport?.detail ?? "", /camera reveals empty stage/);
+
+  const zoomOut = copy();
+  zoomOut.beats[1].camera = zoomOut.beats[1].camera!.map((frame) => ({ ...frame, scale: 0.9 }));
+  const zoomReport = reviewScene(zoomOut).checks.find((check) => check.id === "composition");
+  assert.equal(zoomReport?.status, "fail");
+  assert.match(zoomReport?.detail ?? "", /zooms out past the stage/);
+});
+
+test("cut-out sprites must be local assets and still pass the gates", () => {
+  const scene = copy();
+  scene.beats[0].elements.push({
+    id: "b1-stamp",
+    type: "sprite",
+    src: "/assets/crevid-mark.png",
+    width: 200,
+    height: 200,
+    keyframes: [
+      { at: 0, x: 220, y: 220, scale: 1, opacity: 1, rotation: 0, ease: "linear" },
+      { at: 3, x: 232, y: 226, scale: 1.04, opacity: 1, rotation: 3, ease: "ease-out" },
+      { at: scene.beats[0].duration, x: 240, y: 230, scale: 1.06, opacity: 1, rotation: 4, ease: "ease-out" },
+    ],
+  });
+  assert.equal(sceneSchema.safeParse(scene).success, true);
+  assert.equal(reviewScene(scene).status, "passed");
+
+  for (const src of ["https://example.com/art.png", "/assets/../secret.png", "assets/art.png", "/assets/art.gif"]) {
+    const broken = copy();
+    broken.beats[0].elements.push({
+      id: "b1-bad",
+      type: "sprite",
+      src,
+      width: 100,
+      height: 100,
+      keyframes: [
+        { at: 0, x: 200, y: 200, scale: 1, opacity: 1, rotation: 0, ease: "linear" },
+        { at: 2, x: 210, y: 210, scale: 1, opacity: 1, rotation: 0, ease: "ease-out" },
+      ],
+    });
+    assert.equal(sceneSchema.safeParse(broken).success, false, src);
+  }
+});
+
+test("puppet scenes honor the format budget for elements, keys and joint depth", () => {
+  for (const prompt of PUPPET_PROMPTS) {
+    const scene = createDemoScene(prompt);
+    for (const beat of scene.beats) {
+      const leaves = beat.elements.reduce((sum, element) => sum + leafCount(element), 0);
+      const keys = beat.elements.reduce((sum, element) => sum + keyCount(element), 0);
+      assert.ok(leaves <= 40, `${prompt} ${beat.id} has ${leaves} parts`);
+      assert.ok(keys <= 240, `${prompt} ${beat.id} has ${keys} keyframes`);
+      assert.ok(beat.elements.every((element) => element.id.length <= 40), `${prompt} ${beat.id} has an over-long id`);
+    }
+    const ids = scene.beats.flatMap((beat) => beat.elements.map((element) => element.id));
+    assert.equal(new Set(ids).size, ids.length, `${prompt} repeats an element id`);
+    assert.equal(sceneSchema.safeParse(scene).success, true);
+  }
+});
+
+test("the same short also works on a landscape stage", () => {
+  const scene = createDemoScene("Make a landscape 36-second paper puppet short about a fox");
+  assert.equal(scene.aspectRatio, "16:9");
+  assert.equal(scene.format, "puppet");
+  assert.equal(scene.beats.length, 6);
+  assert.equal(reviewScene(scene).status, "passed", JSON.stringify(reviewScene(scene).checks));
+  const explicit = createPuppetScene("Make a puppet short about a fox", "16:9");
+  assert.equal(explicit.aspectRatio, "16:9");
+  assert.equal(reviewScene(explicit).status, "passed");
+});
+
+test("non-puppet prompts keep their own formats", () => {
+  const spot = createDemoScene("Create a 12-second product launch for a creative app");
+  assert.equal(sceneFormat(spot), "spot");
+  assert.equal(spot.aspectRatio, "16:9");
+  assert.equal(spot.beats.length, 3);
+
+  const paper = createDemoScene("Make a 20-second paper-cut short about starting something new");
+  assert.equal(paper.format, "paper");
+  assert.equal(paper.aspectRatio, "9:16");
+  assert.equal(paper.beats.length, 4);
+  assert.equal(reviewScene(paper).status, "passed");
+});
+
+test("the demo reply describes the puppet short honestly", () => {
+  const scene = createDemoScene("Make a 36-second paper puppet short about a fox crossing a river");
+  const reply = createDemoReply(scene);
+  assert.match(reply, /built-in puppet demo/);
+  assert.match(reply, /36\.0s vertical cut-out short/);
+  assert.match(reply, /6 shots/);
+  assert.match(reply, /jointed limbs/);
+  assert.ok(reply.length <= 400, `reply is ${reply.length} characters`);
+});

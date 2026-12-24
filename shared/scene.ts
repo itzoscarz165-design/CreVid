@@ -11,8 +11,9 @@ export const easeSchema = z.enum(["linear", "ease-out", "ease-in-out", "spring"]
 export const keyframeSchema = z
   .object({
     at: z.number().min(0).max(12),
-    x: z.number().min(-100).max(1700),
-    y: z.number().min(-100).max(1700),
+    /** Joint-local coordinates may sit left of/above their parent, so the schema allows negatives. */
+    x: z.number().min(-600).max(2000),
+    y: z.number().min(-600).max(2000),
     scale: z.number().min(0.05).max(3),
     opacity: z.number().min(0).max(1),
     rotation: z.number().min(-180).max(180),
@@ -111,7 +112,7 @@ const groupElementSchema = z
   .object({
     ...elementBase,
     type: z.literal("group"),
-    children: z.array(z.lazy(() => elementSchema)).min(2).max(16),
+    children: z.array(z.lazy(() => elementSchema)).min(1).max(16),
   })
   .strict();
 

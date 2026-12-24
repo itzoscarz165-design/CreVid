@@ -64,6 +64,8 @@ const SUGGESTIONS = [
   { icon: Rocket, title: "Launch a product", subtitle: "Bold, paced, conversion-ready", prompt: "Create a 12-second product launch for a creative app" },
   { icon: Lightbulb, title: "Explain an idea", subtitle: "Turn complexity into clarity", prompt: "Explain how ideas become motion in three simple steps" },
   { icon: Clapperboard, title: "Paper-cut short", subtitle: "Vertical, layered, hand-cut", prompt: "Make a 20-second paper-cut short about starting something new" },
+  { icon: WandSparkles, title: "Paper puppet", subtitle: "Jointed characters · camera moves", prompt: "Create a 36-second landscape paper puppet about a fox crossing a wall" },
+  { icon: MonitorPlay, title: "Puppet vertical", subtitle: "9:16 · six-shot jointed short", prompt: "Create a 36-second vertical paper puppet about a fox crossing a wall" },
   { icon: Type, title: "Create a title ident", subtitle: "Make a memorable opening frame", prompt: "Animate a bold title ident for CreVid" },
 ];
 

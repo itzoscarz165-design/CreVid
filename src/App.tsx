@@ -15,8 +15,10 @@ import {
   Keyboard,
   KeyRound,
   Lightbulb,
+  Maximize2,
   MessageSquarePlus,
   Mic2,
+  Minimize2,
   MonitorPlay,
   PanelLeftClose,
   PanelLeftOpen,
@@ -146,6 +148,7 @@ export default function App() {
   const [modal, setModal] = useState<ModalName>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readUiPreference("crevid:ui:sidebar-collapsed"));
   const [workspaceCollapsed, setWorkspaceCollapsed] = useState(() => readUiPreference("crevid:ui:workspace-collapsed"));
+  const [canvasExpanded, setCanvasExpanded] = useState(() => readUiPreference("crevid:ui:canvas-expanded") && !readUiPreference("crevid:ui:workspace-collapsed"));
   const [historyOpen, setHistoryOpen] = useState(() => readUiPreference("crevid:ui:history-open", true));
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
@@ -238,6 +241,7 @@ export default function App() {
 
   function focusComposer() {
     setModal(null);
+    setCanvasExpanded(false);
     window.setTimeout(() => composerRef.current?.focus(), 60);
   }
 
@@ -448,8 +452,9 @@ export default function App() {
   useEffect(() => {
     writeUiPreference("crevid:ui:sidebar-collapsed", sidebarCollapsed);
     writeUiPreference("crevid:ui:workspace-collapsed", workspaceCollapsed);
+    writeUiPreference("crevid:ui:canvas-expanded", canvasExpanded);
     writeUiPreference("crevid:ui:history-open", historyOpen);
-  }, [sidebarCollapsed, workspaceCollapsed, historyOpen]);
+  }, [sidebarCollapsed, workspaceCollapsed, canvasExpanded, historyOpen]);
 
   useEffect(() => {
     if (!config.cloud.configured) {
@@ -513,7 +518,7 @@ export default function App() {
   }
 
   return (
-    <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""} ${workspaceCollapsed ? "workspace-collapsed" : ""}`}>
+    <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""} ${workspaceCollapsed ? "workspace-collapsed" : ""} ${canvasExpanded ? "canvas-expanded" : ""}`}>
       <aside className="sidebar" id="crevid-sidebar">
         <div className="sidebar-header">
           <button className="brand-button" onClick={() => resetWorkspace()} aria-label="CreVid Studio home" title="CreVid Studio home">
@@ -599,7 +604,10 @@ export default function App() {
             <button className="icon-button" onClick={() => openModal("shortcuts")} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Keyboard size={18} /></button>
             <button
               className="icon-button workspace-panel-toggle"
-              onClick={() => setWorkspaceCollapsed((value) => !value)}
+              onClick={() => {
+                setWorkspaceCollapsed((value) => !value);
+                setCanvasExpanded(false);
+              }}
               aria-label={workspaceCollapsed ? "Expand workspace panel" : "Minimize workspace panel"}
               aria-expanded={!workspaceCollapsed}
               aria-controls="crevid-workspace-panel"
@@ -740,6 +748,19 @@ export default function App() {
               <div className="studio-actions">
                 <button className="export-button" onClick={() => openModal("export")}><Download size={14} /><span>Export video</span></button>
                 <button className="icon-button" onClick={() => openModal("standards")} aria-label="View quality standards" title="Quality standards"><ShieldCheck size={17} /></button>
+                <button
+                  className="icon-button canvas-expand-toggle"
+                  onClick={() => {
+                    setCanvasExpanded((value) => !value);
+                    setWorkspaceCollapsed(false);
+                  }}
+                  aria-label={canvasExpanded ? "Restore split workspace" : "Expand live canvas"}
+                  aria-pressed={canvasExpanded}
+                  aria-controls="crevid-workspace-panel"
+                  title={canvasExpanded ? "Restore split workspace" : "Expand live canvas"}
+                >
+                  {canvasExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
               </div>
             </div>
             <ScenePlayer scene={scene} />
@@ -757,7 +778,10 @@ export default function App() {
           </section>
 
           <aside className="workspace-rail" aria-label="Minimized workspace controls">
-            <button className="icon-button" onClick={() => setWorkspaceCollapsed(false)} aria-label="Expand workspace panel from rail" title="Expand workspace panel"><PanelRightOpen size={17} /></button>
+            <button className="icon-button" onClick={() => {
+              setWorkspaceCollapsed(false);
+              setCanvasExpanded(false);
+            }} aria-label="Expand workspace panel from rail" title="Expand workspace panel"><PanelRightOpen size={17} /></button>
             <span className="workspace-rail-divider" />
             <button className="icon-button" onClick={() => openModal("export")} aria-label="Export current chat video" title="Export current chat video"><Download size={16} /></button>
             <button className="icon-button" onClick={() => openModal("standards")} aria-label="Open quality standards from rail" title="Quality standards"><ShieldCheck size={16} /></button>

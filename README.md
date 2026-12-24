@@ -2,7 +2,7 @@
 
 **Describe an idea. Direct a scene. Pass the quality bar.**
 
-CreVid Studio is a keyboard-first AI motion chatbot with a dark, Raycast-inspired workspace and the supplied CreVid Studio identity. The left navigation, chat history, right Workspace panel, and Live Canvas can be minimized; Live Canvas can also expand to fill the workspace, with a dedicated restore control when fully minimized. These choices are remembered in the browser. It turns a prompt into a deterministic, timed SVG scene, plays it in a live canvas, enforces six animation quality gates, and exports real local MP4 or WebM video.
+CreVid Studio is a keyboard-first AI motion chatbot with a dark, Raycast-inspired workspace and the supplied CreVid Studio identity. It builds two formats: a landscape motion spot, and a vertical 9:16 paper-cut short built from layered, shadowed sheets. The left navigation, chat history, right Workspace panel, and Live Canvas can be minimized; Live Canvas can also expand to fill the workspace, with a dedicated restore control when fully minimized. These choices are remembered in the browser. It turns a prompt into a deterministic, timed SVG scene, plays it in a live canvas, enforces six animation quality gates, and exports real local MP4 or WebM video.
 
 Optional features add higher-resolution/frame-rate WebM export, separately configured AI narration, and Supabase accounts with manual cloud-library synchronization. **The local demo and export workflow remains available without any key or account.**
 
@@ -87,9 +87,21 @@ Open **AI Connection → Set up narration** and configure a separate text-to-spe
 
 See **[narration setup, timing, security, and codec notes](docs/narration.md)**. No real narration-provider request has succeeded during this milestone; mocked provider tests are not proof of account/model access.
 
+## Paper-cut vertical shorts
+
+Ask for a **paper-cut**, **cut-paper**, **collage**, **stop-motion**, **vertical**, **TikTok/Reels/shorts**, or **9:16** piece and the scene switches to a 900×1600 portrait stage with four beats and a 16–30 second runtime.
+
+- Flat sheets of warm paper stock slide over each other with a darker offset rectangle behind them as a cast shadow, a tape strip and peeking offcuts for depth, a slight hand-cut rotation, and staggered entrances.
+- The demo lays out a paper cover, three layered step cards, a paper quote, and a resolved closing card; live AI receives the same paper rules and portrait coordinate limits.
+- Everything stays deterministic and inside the existing budget: 8 elements and 56 keyframes per beat, no textures, filters, random values, or external assets.
+- Export renders **720×1280** or **1080×1920** MP4/WebM with optional burned-in captions and optional AI narration, exactly like the landscape format.
+- Landscape spots keep their original 1600×900 stage and 8–18 second contract; the longer range belongs to the portrait format only.
+
+This is cut-paper **motion graphics**, not a paper-puppet film: there are no characters, painted sets, textures, music, or camera moves. See **[paper-cut format, motion rules, and limits](docs/paper.md)**.
+
 ## Export a real video
 
-Open **Export video** from the studio header or command palette. Choose **MP4 or WebM**, **720p or 1080p**, **30 or 60 fps**, optional burned-in captions, and optional AI narration. Actual codec support depends on the browser and is checked honestly.
+Open **Export video** from the studio header or command palette. Choose **MP4 or WebM**, **720p or 1080p** (1280×720 / 1920×1080 landscape, 720×1280 / 1080×1920 vertical), **30 or 60 fps**, optional burned-in captions, and optional AI narration. Actual codec support depends on the browser and is checked honestly.
 
 CreVid revalidates the scene and all six quality gates, draws discrete frames to a local canvas, and encodes them with WebCodecs. Pure-JavaScript muxers package the encoded chunks as H.264 MP4 or VP8/VP9 WebM with explicit frame timestamps.
 
@@ -122,6 +134,7 @@ The schema enables owner-only RLS policies and least-privilege authenticated gra
 - **API Keys overview** — a dedicated sidebar/top-bar destination explains 0/1/+1 key requirements, distinguishes chat/JSON scene keys from speech/TTS narration keys, names provider choices, and links to each optional setup form.
 - **Local provider setup** — provider presets, write-only key storage, connection tests, and disconnect controls.
 - **Separate narration setup** — independent TTS credentials, provider compatibility controls, test/disconnect flows, and honest capability checks.
+- **Two formats** — landscape motion spots and vertical 9:16 paper-cut shorts, both deterministic and both exportable.
 - **Live SVG canvas** — deterministic animation with play/pause, seeking, beat navigation, speed, captions, restart, and fullscreen.
 - **Hard quality control** — schema validation on the server, a second validation in the browser, and a visible six-gate report.
 - **Automatic repair** — an invalid live-AI result gets one grounded repair request; it is rejected if it still fails.
@@ -139,7 +152,7 @@ A scene only receives a passing score when every gate passes.
 
 | Gate | What is enforced |
 | --- | --- |
-| **Timeline** | 8–18 second runtime, exact beat-duration math, no keyframe overruns, completed endings. |
+| **Timeline** | 8–18 second landscape or 8–30 second vertical runtime, exact beat-duration math, no keyframe overruns, completed endings. |
 | **Safe composition** | Actual transformed bounds, rotation-aware safe frames, valid path geometry, text/text and text/prop collision checks. |
 | **Purposeful motion** | Visible openings, movement in every beat, intentional easing, no excessive dead holds. |
 | **Legibility** | Minimum type size, concise copy, conservative text-width estimates, and surface-aware contrast of at least 4.5:1. |
@@ -171,7 +184,7 @@ Automated review samples transformed frames and checks the scene structure. It d
 
 ```text
 server/              Express API, provider/narration configuration, validation, security, and tests
-shared/              Scene, provider/narration/cloud contracts, built-in demo, and quality reviewer
+shared/              Scene/stage contracts, built-in demo, paper-cut generator, and quality reviewer
 src/
   components/        Player, export, account/narration/provider setup, and accessible dialogs
   lib/               Local persistence, sync planning/adapter, audio mixing, and video encoding
@@ -241,6 +254,7 @@ Browser verification is a separate release check. For this milestone, production
 ## Current limits
 
 - Demo generation is rule-based and local; live generation requires your own compatible provider key or local model server.
+- Paper-cut shorts are flat vector sheets with offset shadows—no characters, puppets, textures, torn edges, music, sound effects, or camera moves. Vertical output is 9:16 only.
 - Provider compatibility is based on current documentation and mock-provider tests; real account/model access must be verified with your own key.
 - Video export is browser-dependent. Codec support varies and frame-by-frame encoding can take longer than the scene. A format option becoming visible is not a guarantee that every codec/setting works.
 - Narration requires a separate TTS credential and suitable audio decoder/encoder support. AI speech can be unnatural or inaccurate; human review is still required.

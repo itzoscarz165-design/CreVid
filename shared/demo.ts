@@ -1,4 +1,6 @@
 import { clamp, estimateTextWidth } from "./motion.ts";
+import { createPaperReply, createPaperScene } from "./paper.ts";
+import { isPaperRequest, requestedDurationSeconds, titleFromPrompt } from "./prompt.ts";
 import { sceneSchema } from "./scene.ts";
 import type { Element, Keyframe, Scene } from "./scene.ts";
 import type { Transform } from "./motion.ts";
@@ -75,25 +77,6 @@ function path(id: string, d: string, stroke: string, strokeWidth: number, keyfra
   return { id, type: "path", d, fill: "none", stroke, strokeWidth, keyframes };
 }
 
-export function titleFromPrompt(prompt: string): string {
-  const cleaned = prompt
-    .replace(/\b\d+(?:\.\d+)?\s*(?:-|\s)?seconds?\b/gi, "")
-    .replace(/^(please\s+)?(create|make|generate|animate|design|build)\s+(me\s+)?/i, "")
-    .replace(/^(an?\s+)?(animation|video|scene|motion\s+graphic|motion\s+piece)\s*/i, "")
-    .replace(/^(about|for)\s+/i, "")
-    .replace(/[.!?]+$/, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-  const value = cleaned.length >= 3 ? cleaned : "Untitled motion study";
-  const shortened = value.length <= 46 ? value : `${value.slice(0, 45).replace(/\s+\S*$/, "")}…`;
-  return shortened.charAt(0).toUpperCase() + shortened.slice(1);
-}
-
-function requestedDuration(prompt: string): number {
-  const match = prompt.match(/(\d+(?:\.\d+)?)\s*(?:-|\s)?seconds?/i);
-  return match ? clamp(Number(match[1]), 9, 15) : 11.4;
-}
-
 function sceneLabels(prompt: string): [string, string, string] {
   if (/launch|product|app|saas/i.test(prompt)) return ["LAUNCH", "ADOPT", "GROW"];
   if (/learn|explain|how|lesson|idea/i.test(prompt)) return ["QUESTION", "CLARITY", "ANSWER"];
@@ -102,8 +85,12 @@ function sceneLabels(prompt: string): [string, string, string] {
 }
 
 export function createDemoScene(prompt: string): Scene {
+  // Vertical paper-cut prompts get their own stage and layout instead of the landscape template.
+  if (isPaperRequest(prompt)) return createPaperScene(prompt);
+
   const title = titleFromPrompt(prompt);
-  const duration = requestedDuration(prompt);
+  const requested = requestedDurationSeconds(prompt);
+  const duration = requested === null ? 11.4 : clamp(requested, 9, 15);
   const firstDuration = Number((duration * 0.32).toFixed(2));
   const secondDuration = Number((duration * 0.36).toFixed(2));
   const finalDuration = Number((duration - firstDuration - secondDuration).toFixed(2));
@@ -185,5 +172,8 @@ export function createDemoScene(prompt: string): Scene {
 }
 
 export function createDemoReply(scene: Scene): string {
+  if (scene.aspectRatio === "9:16") return createPaperReply(scene);
   return `“${scene.title}” is storyboarded as ${scene.beats.length} connected beats. The preview is ready, and all six quality gates passed.`;
 }
+
+export { titleFromPrompt } from "./prompt.ts";

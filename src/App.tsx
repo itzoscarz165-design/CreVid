@@ -63,7 +63,7 @@ const GENERATION_STEPS = ["Reading your direction", "Storyboarding the beats", "
 const SUGGESTIONS = [
   { icon: Rocket, title: "Launch a product", subtitle: "Bold, paced, conversion-ready", prompt: "Create a 12-second product launch for a creative app" },
   { icon: Lightbulb, title: "Explain an idea", subtitle: "Turn complexity into clarity", prompt: "Explain how ideas become motion in three simple steps" },
-  { icon: Clapperboard, title: "Tell a story", subtitle: "Give curiosity a cinematic arc", prompt: "Make a cinematic story about curiosity" },
+  { icon: Clapperboard, title: "Paper-cut short", subtitle: "Vertical, layered, hand-cut", prompt: "Make a 20-second paper-cut short about starting something new" },
   { icon: Type, title: "Create a title ident", subtitle: "Make a memorable opening frame", prompt: "Animate a bold title ident for CreVid" },
 ];
 

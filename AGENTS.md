@@ -12,9 +12,9 @@ This command runs tests, TypeScript, the production build, and the dependency au
 
 ## Keep the contract synchronized
 
-1. `shared/scene.ts` is the scene-format source of truth.
+1. `shared/scene.ts` is the scene-format source of truth; `shared/stage.ts` is the stage-geometry source of truth (aspect ratio, safe frame, runtime range, export dimensions).
 2. `shared/quality.ts` is the quality-gate source of truth.
-3. `shared/demo.ts` must produce scenes that pass the same reviewer used by the server.
+3. `shared/demo.ts` (and `shared/paper.ts` for vertical paper-cut shorts) must produce scenes that pass the same reviewer used by the server.
 4. `server/ai.ts` must describe the actual schema and quality rules to the provider.
 5. `shared/providers.ts` and `docs/providers.md` must stay synchronized with the request adapters and documented compatibility.
 6. `src/lib/videoExport.ts` must use the shared scene schema, motion sampler, and quality reviewer. Export discrete frames with explicit timestamps rather than wall-clock capture; do not bypass a failed gate or claim audio that is not synthesized.
@@ -25,6 +25,7 @@ Do not weaken a gate or delete a regression test merely to make a scene pass. Fi
 ## Quality rules
 
 - Motion must be deterministic and seekable. Never use wall-clock time or random values inside scene data.
+- Landscape scenes are 1600×900 and 8–18 s; vertical paper-cut scenes are 900×1600 and 16–30 s. Both share the element/keyframe budgets and the 1.8 s dead-hold rule. Never widen one format's range to rescue a scene from the other.
 - Preserve visible openings, intentional easing, exact timeline math, and completed endings.
 - Check actual transformed geometry, including rotation and path data—not only element origins.
 - Keep small props away from text. Text on an underlying card is valid only when the surface contrast also passes.

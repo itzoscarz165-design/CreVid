@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ASPECT_RATIOS } from "./stage.ts";
 
 export const hexColorSchema = z
   .string()
@@ -8,9 +9,9 @@ export const easeSchema = z.enum(["linear", "ease-out", "ease-in-out", "spring"]
 
 export const keyframeSchema = z
   .object({
-    at: z.number().min(0).max(6),
+    at: z.number().min(0).max(8),
     x: z.number().min(-100).max(1700),
-    y: z.number().min(-100).max(1000),
+    y: z.number().min(-100).max(1700),
     scale: z.number().min(0.05).max(3),
     opacity: z.number().min(0).max(1),
     rotation: z.number().min(-180).max(180),
@@ -56,7 +57,7 @@ export const elementSchema = z.discriminatedUnion("type", [
       ...elementBase,
       type: z.literal("rect"),
       width: z.number().min(1).max(1600),
-      height: z.number().min(1).max(900),
+      height: z.number().min(1).max(1600),
       radius: z.number().min(0).max(80),
       fill: hexColorSchema,
       stroke: hexColorSchema.optional(),
@@ -94,7 +95,7 @@ export const beatSchema = z
     id: z.string().regex(/^[a-zA-Z][\w-]{0,39}$/),
     title: z.string().min(3).max(48),
     narration: z.string().min(3).max(180),
-    duration: z.number().min(2.4).max(6),
+    duration: z.number().min(2.4).max(8),
     elements: z.array(elementSchema).min(2).max(10),
   })
   .strict();
@@ -104,8 +105,9 @@ export const sceneSchema = z
     version: z.literal(1),
     title: z.string().min(3).max(64),
     summary: z.string().min(10).max(180),
-    duration: z.number().min(6).max(18),
-    aspectRatio: z.literal("16:9"),
+    /** Schema ceiling; the quality reviewer enforces the format-specific 8–18s / 8–30s range. */
+    duration: z.number().min(6).max(30),
+    aspectRatio: z.enum(ASPECT_RATIOS),
     captions: z.literal(true),
     palette: z
       .object({
@@ -115,7 +117,7 @@ export const sceneSchema = z
         muted: hexColorSchema,
       })
       .strict(),
-    beats: z.array(beatSchema).min(2).max(4),
+    beats: z.array(beatSchema).min(2).max(6),
   })
   .strict()
   .superRefine((scene, context) => {

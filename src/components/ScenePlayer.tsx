@@ -6,6 +6,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { formatBeatNumber, formatTimecode } from "../../shared/format.ts";
 import { clamp, sampleTransform } from "../../shared/motion.ts";
 import { stageDimensions } from "../../shared/stage.ts";
 import type { Element, Scene } from "../../shared/scene.ts";
@@ -114,8 +115,6 @@ function SceneElement({ element, time }: { element: Element; time: number }) {
     />
   );
 }
-
-const formatTime = (seconds: number) => `00:${Math.floor(seconds).toString().padStart(2, "0")}`;
 
 export function ScenePlayer({ scene }: ScenePlayerProps) {
   const [playing, setPlaying] = useState(false);
@@ -246,7 +245,7 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
           </g>
         </svg>
         <div className="scene-overlay-top">
-          <span>BEAT {String(safeBeatIndex + 1).padStart(2, "0")} / {String(scene.beats.length).padStart(2, "0")}</span>
+          <span>BEAT {formatBeatNumber(safeBeatIndex)} / {String(scene.beats.length).padStart(2, "0")}</span>
           <span className={playing ? "live-indicator playing" : "live-indicator"}>
             <i />{playing ? "PLAYING" : "PAUSED"}
           </span>
@@ -263,7 +262,7 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
         <button className="icon-button player-icon" onClick={restart} aria-label="Restart scene" title="Restart (Home)">
           <RotateCcw size={15} />
         </button>
-        <span className="timecode">{formatTime(time)} <i>/</i> {formatTime(scene.duration)}</span>
+        <span className="timecode">{formatTimecode(time)} <i>/</i> {formatTimecode(scene.duration)}</span>
         <input
           className="timeline-range"
           type="range"
@@ -295,7 +294,7 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
             onClick={() => { seek(starts[index] + 0.001); setPlaying(!reducedMotion); }}
             aria-current={index === safeBeatIndex ? "step" : undefined}
           >
-            <span>0{index + 1}</span>{item.title}
+            <span>{formatBeatNumber(index)}</span>{item.title}
           </button>
         ))}
       </div>

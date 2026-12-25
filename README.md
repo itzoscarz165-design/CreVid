@@ -158,16 +158,16 @@ A scene only receives a passing score when every gate passes.
 
 | Gate | What is enforced |
 | --- | --- |
-| **Timeline** | 8–18 second landscape or 8–30 second vertical runtime, exact beat-duration math, no keyframe overruns, completed endings. |
-| **Safe composition** | Actual transformed bounds, rotation-aware safe frames, valid path geometry, text/text and text/prop collision checks. |
+| **Timeline** | Format-specific runtimes (8–18 spot, 16–30 paper, 20–90 puppet), exact beat-duration math, no keyframe overruns, completed endings. |
+| **Safe composition** | Actual transformed bounds, rotation-aware safe frames, valid path geometry, and text/text plus text/prop collision checks at keys and between them. |
 | **Purposeful motion** | Visible openings, movement in every beat, intentional easing, no excessive dead holds. |
-| **Legibility** | Minimum type size, concise copy, conservative text-width estimates, and surface-aware contrast of at least 4.5:1. |
+| **Legibility** | Minimum type size, concise copy, conservative text-width estimates, and surface-aware contrast of at least 4.5:1 sampled through transitions. |
 | **Narration & captions** | Useful caption copy for every beat and captions enabled. |
-| **Render budget** | Deterministic vectors, at most eight elements and 56 keyframes per beat, limited path repaints, no external assets or scripts. |
+| **Render budget** | Format-specific deterministic vector element, keyframe, path, and joint-depth budgets; no external assets or scripts. |
 
 The **CreVid Motion Standard** is an updated set of rules that refines animation ideas inspired by [Papermorph](https://github.com/DozenTwelve/Papermorph), adapted for CreVid’s deterministic scene format. The scene contract lives in [`shared/scene.ts`](shared/scene.ts), the reviewer in [`shared/quality.ts`](shared/quality.ts), and the live scene prompt in [`server/ai.ts`](server/ai.ts).
 
-Automated review samples transformed frames and checks the scene structure. It does not replace a human director’s final creative review.
+Automated review samples transformed frames at keyframes and between them, including transitional text collisions and contrast, and checks the scene structure. Player timecodes and beat labels support the full 90-second/12-beat puppet contract. Automated review does not replace a human director’s final creative review.
 
 ## Keyboard controls
 

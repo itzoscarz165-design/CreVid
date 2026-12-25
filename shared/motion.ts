@@ -17,6 +17,20 @@ export interface Bounds {
 
 export const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value));
 
+/** Advance the interactive clock, wrapping only when the viewer explicitly enables looping. */
+export function advancePlaybackTime(
+  current: number,
+  delta: number,
+  duration: number,
+  loop: boolean,
+): { time: number; ended: boolean } {
+  if (!Number.isFinite(duration) || duration <= 0) return { time: 0, ended: true };
+  const next = current + Math.max(0, delta);
+  if (next < duration) return { time: next, ended: false };
+  if (!loop) return { time: duration, ended: true };
+  return { time: ((next % duration) + duration) % duration, ended: false };
+}
+
 export function easeValue(ease: Keyframe["ease"], value: number): number {
   const t = clamp(value);
   if (t === 0 || t === 1) return t;

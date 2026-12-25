@@ -3,11 +3,12 @@ import {
   Maximize2,
   Pause,
   Play,
+  Repeat2,
   RotateCcw,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formatBeatNumber, formatTimecode } from "../../shared/format.ts";
-import { clamp, sampleTransform } from "../../shared/motion.ts";
+import { advancePlaybackTime, clamp, sampleTransform } from "../../shared/motion.ts";
 import { stageDimensions } from "../../shared/stage.ts";
 import type { Element, Scene } from "../../shared/scene.ts";
 
@@ -121,6 +122,7 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
   const [time, setTime] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [captions, setCaptions] = useState(true);
+  const [loop, setLoop] = useState(false);
   const timeRef = useRef(0);
   const shellRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
@@ -165,20 +167,18 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
     const tick = (now: number) => {
       const delta = Math.min((now - previous) / 1000, 0.1);
       previous = now;
-      const next = timeRef.current + delta * speed;
-      if (next >= scene.duration) {
-        timeRef.current = scene.duration;
-        setTime(scene.duration);
+      const advance = advancePlaybackTime(timeRef.current, delta * speed, scene.duration, loop);
+      timeRef.current = advance.time;
+      setTime(advance.time);
+      if (advance.ended) {
         setPlaying(false);
         return;
       }
-      timeRef.current = next;
-      setTime(next);
       animation = requestAnimationFrame(tick);
     };
     animation = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(animation);
-  }, [playing, scene.duration, speed]);
+  }, [playing, scene.duration, speed, loop]);
 
   const restart = () => {
     seek(0);
@@ -212,6 +212,8 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
       restart();
     } else if (key === "c") {
       setCaptions((value) => !value);
+    } else if (key === "l") {
+      setLoop((value) => !value);
     } else if (key === "f") {
       void toggleFullscreen();
     } else if (key === ">" || key === "<") {
@@ -261,6 +263,15 @@ export function ScenePlayer({ scene }: ScenePlayerProps) {
         </button>
         <button className="icon-button player-icon" onClick={restart} aria-label="Restart scene" title="Restart (Home)">
           <RotateCcw size={15} />
+        </button>
+        <button
+          className={`icon-button player-icon ${loop ? "active" : ""}`}
+          onClick={() => setLoop((value) => !value)}
+          aria-label={loop ? "Disable loop" : "Enable loop"}
+          aria-pressed={loop}
+          title="Loop preview (L)"
+        >
+          <Repeat2 size={16} />
         </button>
         <span className="timecode">{formatTimecode(time)} <i>/</i> {formatTimecode(scene.duration)}</span>
         <input

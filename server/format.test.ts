@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createDemoScene } from "../shared/demo.ts";
 import { cameraViewport, defaultAspectRatio, formatBeatNumber, formatRules, formatTimecode, sceneFormat } from "../shared/format.ts";
-import { composeTransforms, elementBounds, flattenElements, sampleTransform } from "../shared/motion.ts";
+import { advancePlaybackTime, composeTransforms, elementBounds, flattenElements, sampleTransform } from "../shared/motion.ts";
 import { reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
 import type { Element, Scene } from "../shared/scene.ts";
@@ -57,6 +57,15 @@ test("player timecodes cover long-form runtimes and beat-sized labels", () => {
   assert.equal(formatBeatNumber(0), "01");
   assert.equal(formatBeatNumber(9), "10");
   assert.equal(formatBeatNumber(11), "12");
+});
+
+test("loop playback wraps cleanly while the default still ends at the scene boundary", () => {
+  assert.deepEqual(advancePlaybackTime(4, 1, 6, false), { time: 5, ended: false });
+  assert.deepEqual(advancePlaybackTime(5.5, 1, 6, false), { time: 6, ended: true });
+  assert.deepEqual(advancePlaybackTime(5.5, 0.5, 6, true), { time: 0, ended: false });
+  assert.deepEqual(advancePlaybackTime(5.75, 0.5, 6, true), { time: 0.25, ended: false });
+  assert.deepEqual(advancePlaybackTime(2, 0.25, 6, true), { time: 2.25, ended: false });
+  assert.deepEqual(advancePlaybackTime(0, 1, 0, true), { time: 0, ended: true });
 });
 
 test("camera viewports stay inside the stage when zoomed in", () => {

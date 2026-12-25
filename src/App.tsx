@@ -11,6 +11,7 @@ import {
   Download,
   FileJson,
   FolderOpen,
+  GitCompareArrows,
   Info,
   Keyboard,
   KeyRound,
@@ -20,6 +21,7 @@ import {
   Mic2,
   Minimize2,
   MonitorPlay,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -39,6 +41,10 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { QualityPanel } from "./components/QualityPanel.tsx";
+import { PromptDiff } from "./components/PromptDiff.tsx";
+import { CaptionDesignerModal } from "./components/CaptionDesignerModal.tsx";
+import { BrandKitsModal } from "./components/BrandKitsModal.tsx";
+import { VariantsModal } from "./components/VariantsModal.tsx";
 import { ApiKeysModal } from "./components/ApiKeysModal.tsx";
 import { AccountModal } from "./components/AccountModal.tsx";
 import { ConnectionModal } from "./components/ConnectionModal.tsx";
@@ -46,6 +52,7 @@ import { NarrationModal } from "./components/NarrationModal.tsx";
 import { ExportModal } from "./components/ExportModal.tsx";
 import { Modal } from "./components/Modal.tsx";
 import { ScenePlayer } from "./components/ScenePlayer.tsx";
+import type { SceneInspection } from "./components/ScenePlayer.tsx";
 import { downloadScene, readProjects, readProjectTombstones, upsertProject, writeProjects, writeProjectTombstones } from "./lib/projects.ts";
 import { onCloudAuthStateChange, syncCloudLibrary } from "./lib/cloudSync.ts";
 import { createDemoScene } from "../shared/demo.ts";
@@ -55,7 +62,7 @@ import { enhanceMotionPrompt, isEnhancedPrompt, MAX_PROMPT_LENGTH } from "../sha
 import { EMPTY_NARRATION_CONFIG } from "../shared/narration.ts";
 import { EMPTY_CLOUD_CONFIG } from "../shared/cloud.ts";
 import type { CloudUser } from "../shared/cloud.ts";
-import type { ChatMessage, ChatResponse, QualityReport, Scene } from "../shared/scene.ts";
+import type { ChatMessage, ChatResponse, QualityIssue, QualityReport, Scene } from "../shared/scene.ts";
 import type { Project, ProjectTombstone, PublicConfig, ToastMessage } from "./types.ts";
 import "./styles.css";
 
@@ -79,7 +86,7 @@ const STANDARDS = [
   { title: "Render budget", text: "Format-specific vector element, path, keyframe, and joint-depth budgets." },
 ];
 
-type ModalName = "palette" | "standards" | "shortcuts" | "api-keys" | "connection" | "narration" | "account" | "library" | "export" | null;
+type ModalName = "palette" | "standards" | "shortcuts" | "api-keys" | "connection" | "narration" | "account" | "library" | "export" | "captions" | "brands" | "variants" | null;
 type CommandAction = { id: string; label: string; hint: string; icon: typeof Plus; run: () => void };
 
 const uid = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -145,6 +152,8 @@ export default function App() {
   const [quality, setQuality] = useState<QualityReport>(() => reviewScene(createDemoScene(WELCOME_PROMPT)));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
+  const [promptOriginal, setPromptOriginal] = useState<string | null>(null);
+  const [inspection, setInspection] = useState<SceneInspection | null>(null);
   const [generating, setGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState(0);
   const [qualityChecking, setQualityChecking] = useState(false);
@@ -220,6 +229,8 @@ export default function App() {
     setMessages(next.messages);
     setCurrentProjectId(null);
     setInput(next.input);
+    setPromptOriginal(null);
+    setInspection(null);
     setGenerating(false);
     setQualityChecking(false);
     setModal(null);
@@ -240,6 +251,8 @@ export default function App() {
     setQuality(next.quality);
     setMessages(next.messages);
     setInput(next.input);
+    setPromptOriginal(null);
+    setInspection(null);
     setModal(openExport ? "export" : null);
   }
 
@@ -280,6 +293,8 @@ export default function App() {
     setQuality(reviewScene(project.scene));
     setMessages(project.messages);
     setInput(inputDraftsRef.current.get(project.id) ?? "");
+    setPromptOriginal(null);
+    setInspection(null);
     setModal(openExport ? "export" : null);
     if (!openExport) notify(`Opened “${project.title}”`, "info");
   }
@@ -325,6 +340,47 @@ export default function App() {
     notify("Scene JSON and quality report exported");
   }
 
+  function applyScene(candidate: Scene): boolean {
+    const parsed = sceneSchema.safeParse(candidate);
+    if (!parsed.success) {
+      notify("The edited scene did not pass schema validation", "error");
+      return false;
+    }
+    const report = reviewScene(parsed.data);
+    if (report.status !== "passed") {
+      notify(report.checks.find((check) => check.status === "fail")?.detail || "The edited scene needs quality attention", "error");
+      return false;
+    }
+    if (currentProject) {
+      const project: Project = {
+        ...currentProject,
+        title: parsed.data.title,
+        scene: parsed.data,
+        quality: report,
+        updatedAt: new Date().toISOString(),
+      };
+      const nextProjects = upsertProject(projects, project);
+      if (!writeProjects(nextProjects)) {
+        notify("Browser storage could not save the edit; the current scene was left unchanged", "error");
+        return false;
+      }
+      setProjects(nextProjects);
+    } else {
+      draftRef.current = { scene: parsed.data, quality: report, messages, input };
+    }
+    setScene(parsed.data);
+    setQuality(report);
+    setInspection(null);
+    return true;
+  }
+
+  function inspectIssue(issue: QualityIssue) {
+    setInspection({ issue, nonce: Date.now() });
+    setCanvasMinimized(false);
+    setWorkspaceCollapsed(false);
+    window.setTimeout(() => document.getElementById("crevid-workspace-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+  }
+
   async function runQuality() {
     if (qualityCheckingRef.current || generatingRef.current) return;
     const requestId = ++qualityRequestRef.current;
@@ -367,14 +423,17 @@ export default function App() {
       );
       return;
     }
+    setPromptOriginal(content);
     setInput(enhanced);
-    notify("Motion direction added · review it, then send");
+    notify("Motion direction added · compare, accept, or revert");
     window.requestAnimationFrame(() => composerRef.current?.focus());
   }
 
   async function sendMessage(promptOverride?: string) {
     const content = (promptOverride ?? input).trim();
     if (content.length < 2 || generatingRef.current) return;
+    setPromptOriginal(null);
+    setInspection(null);
     generatingRef.current = true;
     generatingWorkspaceRef.current = currentProjectId;
     qualityRequestRef.current += 1;
@@ -465,6 +524,9 @@ export default function App() {
     { id: "new", label: "New animation", hint: "Start with a clean chat", icon: Plus, run: resetWorkspace },
     { id: "focus", label: "Focus message composer", hint: "Describe your next scene", icon: MessageSquarePlus, run: focusComposer },
     { id: "quality", label: "Re-run quality control", hint: "Validate the current scene on the server", icon: ShieldCheck, run: () => { setModal(null); void runQuality(); } },
+    { id: "captions", label: "Design captions", hint: "Font, size, position, background, and word highlighting", icon: Type, run: () => openModal("captions") },
+    { id: "brands", label: "Open brand kits", hint: "Reusable palette, typography, captions, and motion", icon: Palette, run: () => openModal("brands") },
+    { id: "variants", label: "Compare creative variants", hint: "Deterministic A/B/C interpretations with no API request", icon: GitCompareArrows, run: () => openModal("variants") },
     { id: "export-video", label: "Export video", hint: "Render a local MP4 or WebM with optional captions", icon: Download, run: () => openModal("export") },
     { id: "export", label: "Export scene JSON", hint: "Include the scene and quality report", icon: FileJson, run: () => { setModal(null); exportCurrent(); } },
     { id: "library", label: "Open scene library", hint: `${projects.length} saved in this browser`, icon: FolderOpen, run: () => openModal("library") },
@@ -764,6 +826,14 @@ export default function App() {
                   maxLength={MAX_PROMPT_LENGTH}
                   disabled={generating}
                 />
+                {promptOriginal !== null && input !== promptOriginal && (
+                  <PromptDiff
+                    original={promptOriginal}
+                    current={input}
+                    onAccept={() => { setPromptOriginal(null); notify("Enhancement accepted · your edited prompt is ready"); }}
+                    onRevert={() => { setInput(promptOriginal); setPromptOriginal(null); notify("Original prompt restored", "info"); }}
+                  />
+                )}
                 <div className="composer-toolbar">
                   <div className="composer-tags">
                     <span className="engine-chip"><Sparkles size={12} /> CreVid Motion AI</span>
@@ -807,7 +877,7 @@ export default function App() {
                 <p>{scene.summary}</p>
               </div>
               <div className="studio-actions">
-                <button className="export-button" onClick={() => openModal("export")}><Download size={14} /><span>Export video</span></button>
+                <button className="export-button" onClick={() => openModal("export")} aria-label="Export video" title="Export video"><Download size={14} /><span>Export video</span></button>
                 <button className="icon-button" onClick={() => openModal("standards")} aria-label="View quality standards" title="Quality standards"><ShieldCheck size={17} /></button>
                 <button
                   className="icon-button canvas-minimize-toggle"
@@ -830,7 +900,12 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <ScenePlayer scene={scene} />
+            <ScenePlayer scene={scene} inspection={inspection} />
+            <div className="director-toolbar" aria-label="Creative director tools">
+              <button onClick={() => openModal("captions")}><Type size={13} /><span>Caption designer</span></button>
+              <button onClick={() => openModal("brands")}><Palette size={13} /><span>Brand kits</span></button>
+              <button onClick={() => openModal("variants")}><GitCompareArrows size={13} /><span>A/B variants</span></button>
+            </div>
             <div className="scene-meta">
               <span><Clapperboard size={13} /> {scene.beats.length} beats</span>
               <span>{scene.duration.toFixed(1)} sec</span>
@@ -840,7 +915,7 @@ export default function App() {
                 {quality.status === "passed" ? "Validated" : "Needs review"}
               </span>
             </div>
-            <QualityPanel report={quality} checking={qualityChecking} onRerun={() => void runQuality()} onShowStandards={() => openModal("standards")} />
+            <QualityPanel report={quality} checking={qualityChecking} onRerun={() => void runQuality()} onShowStandards={() => openModal("standards")} onInspect={inspectIssue} />
             <div className="player-hint"><Keyboard size={12} /> Space to play · ← → to seek · L to loop · C for captions · F for fullscreen</div>
           </section>
 
@@ -912,6 +987,18 @@ export default function App() {
           onExportJson={exportCurrent}
           notify={notify}
         />
+      )}
+
+      {modal === "captions" && (
+        <CaptionDesignerModal scene={scene} onClose={() => setModal(null)} onApply={applyScene} notify={notify} />
+      )}
+
+      {modal === "brands" && (
+        <BrandKitsModal scene={scene} onClose={() => setModal(null)} onApply={applyScene} notify={notify} />
+      )}
+
+      {modal === "variants" && (
+        <VariantsModal scene={scene} onClose={() => setModal(null)} onApply={applyScene} notify={notify} />
       )}
 
       {modal === "api-keys" && (

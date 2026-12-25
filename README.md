@@ -107,18 +107,29 @@ The demo clamps runtime to **24–48 seconds** (default 36); the broader **20–
 
 ## Export a real video
 
-Open **Export video** from the studio header or command palette. Choose **MP4 or WebM**, **720p or 1080p** (1280×720 / 1920×1080 landscape, 720×1280 / 1080×1920 vertical), **30 or 60 fps**, optional burned-in captions, and optional AI narration. Actual codec support depends on the browser and is checked honestly.
+Open **Export video** from the studio header or command palette. Choose a **YouTube, TikTok, Instagram Reels, YouTube Shorts, or LinkedIn preset**, or custom **MP4/WebM**, **720p/1080p**, **30/60 fps**, aspect ratio, and **0.5–30 Mbps** encoder bitrate. The dialog estimates MB from duration, bitrate, optional narration, and container overhead; actual codec size varies. Captions and AI narration remain optional, and actual codec support is checked honestly.
 
 CreVid revalidates the scene and all six quality gates, draws discrete frames to a local canvas, and encodes them with WebCodecs. Pure-JavaScript muxers package the encoded chunks as H.264 MP4 or VP8/VP9 WebM with explicit frame timestamps.
 
 - Rendering is **frame-by-frame, not real-time capture**. It may take longer than the scene; keep the tab visible. The dialog shows encoder stages, progress, and cancellation.
-- The finished file downloads automatically and appears in a built-in preview. **Download again** remains available.
+- A finished single file downloads automatically and appears in a ratio-correct built-in preview. **Download again** remains available.
+- **Batch aspect ratios** independently review 16:9 and 9:16 conversions, skip failed variants with a reason, and expose individual download links without automatic batch downloads. Complete compositions are scaled uniformly and letterboxed—never cropped.
 - The completion message reports the encoder-submitted frame count, dimensions, duration, size, and silent/narrated state.
 - MP4 uses Fast Start metadata. WebM finalization includes the last frame’s display interval so its container duration matches the timeline.
 - Silent export makes no narration request. Video frames never leave the browser; optional narration sends only beat captions to the separately configured TTS provider.
 - Missing WebCodecs/codec support, encoder rejection, invalid audio timing, and other failures are reported without a successful partial download. Scene JSON export remains available.
 
 Chromium release checks produced and fully played narrated 720p30 WebM (360 frames) and silent 1080p60 WebM (720 frames), both exactly 12.0s, with distinct chronological beat frames and clean endings. See the narration guide for decoded Opus alignment results and their limits.
+
+## Director tools and reusable brands
+
+- **Prompt comparison:** Enhance shows original and enhanced text side by side with additions highlighted. **Accept** keeps the editable draft; **Revert** restores the original. Neither action sends a generation request.
+- **Clickable quality inspection:** Issue buttons seek to the sampled timestamp, pause playback, highlight the element, and show a suggested fix. Explicit seeks are honored even with reduced motion enabled.
+- **Safe-area guides:** Title/caption-safe overlays plus approximate TikTok, Reels, Shorts, and YouTube interface guides are preview-only and never encoded into the video.
+- **Caption designer:** Choose font, size, top/bottom position, text color, solid background, and deterministic word highlighting. The same style is used by the player and exporter; minimum size and text/highlight contrast are rechecked before application.
+- **Reusable brand kits:** Save up to 12 local kits containing palette roles, typography and scale, caption style, motion personality, an optional existing-slot vector wordmark, and an embedded image logo. Applications are schema- and quality-checked before they replace the saved scene.
+- **Image logos:** PNG, JPEG, and WebP files up to 3 MB are resized/re-encoded locally to a bounded embedded raster asset. SVG, remote URLs, and scripts are not accepted. The watermark is automatically placed inside the title-safe frame opposite the captions and is included in preview, JSON persistence, aspect conversion, and video export. Arbitrary logo positioning and animated logo rigs are not included.
+- **A/B/C variants:** Compare the current scene with deterministic local **Bold** and **Calm** interpretations side by side. No provider request or generative charge is involved. Custom paper/puppet palettes are preserved to avoid unsafe recolors, and only passing variants can be kept.
 
 ## Optional account and cloud library
 
@@ -135,19 +146,20 @@ The schema enables owner-only RLS policies and least-privilege authenticated gra
 
 ## What’s inside
 
-- **Motion chat** — typed prompts or one-click creative directions generate a timed scene. **Enhance** appends an editable motion brief without sending it; the same shared compiler also directs server-side demo/live generation and earlier user history.
+- **Motion chat** — typed prompts or one-click creative directions generate a timed scene. **Enhance** appends an editable, highlighted motion brief with Accept/Revert and no auto-send; the same shared compiler also directs server-side demo/live generation and earlier user history.
 - **Separate chat workspaces** — horizontal chat tabs preserve each conversation’s messages, scene viewer, and per-chat video export, and keep unsent input while switching tabs; continuing a chat updates that workspace instead of duplicating it.
 - **API Keys overview** — a dedicated sidebar/top-bar destination explains 0/1/+1 key requirements, distinguishes chat/JSON scene keys from speech/TTS narration keys, names provider choices, and links to each optional setup form.
 - **Local provider setup** — provider presets, write-only key storage, connection tests, and disconnect controls.
 - **Separate narration setup** — independent TTS credentials, provider compatibility controls, test/disconnect flows, and honest capability checks.
 - **Three formats** — landscape motion spots, vertical 9:16 paper-cut shorts, and jointed paper-puppet shorts in 9:16 or 16:9, all deterministic and exportable.
-- **Live SVG canvas** — deterministic animation with play/pause, seeking, beat navigation, speed, captions, restart, optional loop preview, and fullscreen.
-- **Hard quality control** — schema validation on the server, a second validation in the browser, and a visible six-gate report.
+- **Live SVG canvas** — deterministic animation with play/pause, exact seeking, beat navigation, speed, captions, restart, optional loop preview, fullscreen, and platform/safe-area guides.
+- **Director toolset** — clickable quality inspection, caption design, reusable brand kits with embedded logos, and deterministic side-by-side A/B/C variants.
+- **Hard quality control** — schema validation on the server, a second validation in the browser, and a visible six-gate report with timestamped issues and suggested fixes.
 - **Automatic repair** — an invalid live-AI result gets one grounded repair request; it is rejected if it still fails.
 - **Scene library** — up to eight scenes and their conversations are saved in the current browser, with validated persistence and deletion tombstones.
 - **Optional cloud sync** — Supabase Auth, owner-scoped queries/RLS schema, deterministic merge planning, and manual conflict/failure reporting.
 - **Command palette** — `Ctrl/⌘ + K` reaches creation, export, library, account, narration, quality, and help actions.
-- **Local video export** — MP4/WebM at 720p/1080p and 30/60 fps where supported, with progress, cancellation, optional captions/narration, encoder-submitted frame count, and playable preview.
+- **Local video export** — platform presets, MP4/WebM at 720p/1080p and 30/60 fps where supported, adjustable bitrate and size estimates, quality-checked aspect batches, progress, cancellation, optional captions/narration, and ratio-correct playable previews.
 - **Portable backup** — download the complete scene JSON and its quality report separately.
 - **Accessible playback** — keyboard names, visible focus, captions, reduced-motion defaults, and explicit user-initiated playback.
 - **Responsive workspace** — desktop three-column studio, compact tablet layout, and a stacked mobile layout.
@@ -162,14 +174,14 @@ A scene only receives a passing score when every gate passes.
 | **Safe composition** | Actual rendered transforms, rotation-aware safe frames, valid path geometry, and text/text plus text/prop collision checks at keys, between them, and at exact spring extrema. |
 | **Purposeful motion** | Visible openings, movement in every beat, intentional easing, and rendered visible-motion review that detects dead holds even when static keyframes are frequent. |
 | **Legibility** | Minimum type size, concise copy, conservative text-width estimates, and surface-aware contrast of at least 4.5:1 sampled through transitions. |
-| **Narration & captions** | Useful caption copy for every beat and captions enabled. |
+| **Narration & captions** | Useful caption copy for every beat, captions enabled, at least 22px rendered size, and at least 4.5:1 text/highlight contrast against the actual caption backdrop. |
 | **Render budget** | Format-specific deterministic vector element, keyframe, path, and joint-depth budgets; no external assets or scripts. |
 
 The **CreVid Motion Standard** is an updated set of rules that refines animation ideas inspired by [Papermorph](https://github.com/DozenTwelve/Papermorph), adapted for CreVid’s deterministic scene format. The scene contract lives in [`shared/scene.ts`](shared/scene.ts), the reviewer in [`shared/quality.ts`](shared/quality.ts), and the live scene prompt in [`server/ai.ts`](server/ai.ts).
 
 Automated review samples the same eased transforms used by the player and exporter at keyframes, dense transition times, and exact spring overshoot extrema. It checks transitional text collisions, contrast, camera framing, and visible motion rather than relying only on authoring keys. Player timecodes and beat labels support the full 90-second/12-beat puppet contract. Automated review does not replace a human director’s final creative review.
 
-**Prompt Enhance** preserves the author’s original words and appends a concise, reviewable brief covering the creative explanation, format, runtime, entrances, the main action or benefit, follow-through, camera/composition, and the ending takeaway. Clicking **Enhance** only updates the composer—it never auto-generates or duplicates the brief. Prompts are limited to 4,000 characters; when there is no room for the block, the compiler leaves the original prompt untouched instead of truncating it. Live-provider output still requires validation and creative review.
+**Prompt Enhance** preserves the author’s original words and appends a concise, reviewable brief covering the creative explanation, format, runtime, entrances, the main action or benefit, follow-through, camera/composition, and the ending takeaway. The comparison highlights additions; **Accept** keeps the current editable text and **Revert** restores the original. Clicking **Enhance**, **Accept**, or **Revert** never auto-generates or duplicates the brief. Prompts are limited to 4,000 characters; when there is no room for the block, the compiler leaves the original prompt untouched instead of truncating it. Live-provider output still requires validation and creative review.
 
 ## Keyboard controls
 
@@ -247,9 +259,11 @@ Replace the example with a complete scene. Returns a fresh report, or `422` when
 npm run check
 ```
 
-This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, workspace project continuation/limits, payload sanitization, and production-safe lazy-chunk filenames.
+This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, workspace project continuation/limits, payload sanitization, production-safe lazy-chunk filenames, deterministic caption timing/readability, inspectable issue locations, brand-kit persistence and transforms, embedded-logo schema/layout safety, all-format variants, aspect conversion, export presets/size estimates, and custom encoder bitrate propagation.
 
 Browser verification is a separate release check. For this milestone, production Chromium checks covered independent two-chat workspaces, same-chat continuation, draft restoration, per-tab export selection, generation/quality-response isolation, scene-versus-narration key guidance in the overview and both setup forms, the CreVid Motion Standard rename, the Papermorph GitHub attribution link, and 390px mobile/dialog overflow, plus the account/narration/export dialogs, mocked Supabase Auth/REST upload/download/delete/outage flows, real narrated 720p30 and silent 1080p60 WebM downloads, displayed 360/720 frame-count assertions, metadata, seeking, chronological frames, full muted playback, clean endings, and decoded Opus alignment. Displayed/internal counts are not independent encoded-bitstream counts; `ffprobe` and `ffmpeg` were unavailable. **No real scene-provider, narration-provider, or Supabase request has succeeded.** Real account/model/provider/RLS validation remains a user-side release step.
+
+The director-tools release check also passed desktop and 390px mobile Chromium with no browser errors, external requests, or horizontal overflow. It covered prompt Accept/Revert, every safe-area overlay, exact reduced-motion inspection transforms, compact variant timing, caption/brand application, real PNG logo upload and SVG rejection, saved-project reload, and single/batch/mobile WebM exports. Decoded logo-bearing landscape and portrait frames were visually inspected; both batch files were exactly 12.0s at 1280×720 and 720×1280 with ratio-correct preview boxes and individual downloads.
 
 ## Deployment notes
 
@@ -270,6 +284,7 @@ Browser verification is a separate release check. For this milestone, production
 - Narration requires a separate TTS credential and suitable audio decoder/encoder support. AI speech can be unnatural or inaccurate; human review is still required.
 - Cloud sync is manual and non-atomic, with eight-project/200-tombstone limits and last-write-wins conflict semantics. It is not a real-time collaborative editor or a video backup.
 - Automated quality review supports final human review rather than replacing it.
+- Brand logos are bounded raster watermarks with automatic caption-aware placement, not arbitrary/animated logo rigs. Browser storage quota can prevent a kit or scene edit from saving; CreVid reports that failure instead of claiming persistence.
 
 ## References and licenses
 

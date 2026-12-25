@@ -8,6 +8,34 @@ export const hexColorSchema = z
 
 export const easeSchema = z.enum(["linear", "ease-out", "ease-in-out", "spring"]);
 
+export const fontFamilySchema = z.enum(["sans", "serif", "mono"]);
+
+/** Embedded raster logos are size-bounded and exclude SVG/scripts and remote URLs. */
+export const logoDataSchema = z
+  .string()
+  .max(140_000, "Logo data is too large; choose a simpler image")
+  .regex(/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/, "Use an embedded PNG, JPEG, or WebP logo");
+
+export const brandLogoSchema = z
+  .object({
+    src: logoDataSchema,
+    /** Width as a fraction of stage width; layout is recomputed for each aspect ratio. */
+    widthFraction: z.number().min(0.05).max(0.18),
+    aspectRatio: z.number().min(0.1).max(10),
+  })
+  .strict();
+
+export const captionStyleSchema = z
+  .object({
+    fontFamily: fontFamilySchema,
+    fontScale: z.number().min(0.9).max(1.3),
+    position: z.enum(["top", "bottom"]),
+    background: z.boolean(),
+    color: z.enum(["light", "dark"]),
+    highlight: z.boolean(),
+  })
+  .strict();
+
 export const keyframeSchema = z
   .object({
     at: z.number().min(0).max(12),
@@ -51,6 +79,8 @@ const textElementSchema = z
     fontWeight: z.number().min(400).max(800),
     anchor: z.enum(["start", "middle", "end"]),
     fill: hexColorSchema,
+    /** Optional brand typography; older scenes retain the original sans-serif face. */
+    fontFamily: fontFamilySchema.optional(),
   })
   .strict();
 
@@ -171,6 +201,8 @@ export const sceneSchema = z
     duration: z.number().min(6).max(90),
     aspectRatio: z.enum(ASPECT_RATIOS),
     captions: z.literal(true),
+    captionStyle: captionStyleSchema.optional(),
+    brandLogo: brandLogoSchema.optional(),
     palette: z
       .object({
         background: hexColorSchema,
@@ -211,12 +243,25 @@ export type Keyframe = z.infer<typeof keyframeSchema>;
 export type Beat = z.infer<typeof beatSchema>;
 export type Scene = z.infer<typeof sceneSchema>;
 export type Palette = Scene["palette"];
+export type CaptionStyle = z.infer<typeof captionStyleSchema>;
+export type FontFamily = z.infer<typeof fontFamilySchema>;
+
+export interface QualityIssue {
+  id: string;
+  message: string;
+  beatId?: string;
+  elementId?: string;
+  /** Local time within beatId, in seconds. */
+  time: number;
+  suggestion: string;
+}
 
 export interface QualityCheck {
   id: "timeline" | "composition" | "motion" | "legibility" | "captions" | "performance";
   label: string;
   status: "pass" | "fail";
   detail: string;
+  issues?: QualityIssue[];
 }
 
 export interface QualityReport {

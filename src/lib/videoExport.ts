@@ -1,4 +1,6 @@
 import { clamp, sampleTransform } from "../../shared/motion.ts";
+import { brandLogoLayout } from "../../shared/brandLogo.ts";
+import { activeCaptionWord, captionColors, captionFontSize, captionStyleFor, captionWords, fontFamilyStack } from "../../shared/captions.ts";
 import { reviewScene } from "../../shared/quality.ts";
 import { sceneSchema } from "../../shared/scene.ts";
 import type { Element, Scene } from "../../shared/scene.ts";
@@ -7,6 +9,7 @@ import type { AudioChunkSink, NarrationAudioCodec, NarrationAudioEncoderConfig }
 import { NARRATION_SAMPLE_RATE } from "./narrationAudio.ts";
 import { exportDimensions, stageDimensions } from "../../shared/stage.ts";
 import type { AspectRatio } from "../../shared/stage.ts";
+import { defaultBitrateMbps } from "../../shared/exportPresets.ts";
 
 export const VIDEO_FORMATS = [
   { id: "mp4", label: "MP4", detail: "H.264 · 720p/1080p · 30/60 fps" },
@@ -24,8 +27,12 @@ export interface VideoExportOptions {
   resolution: VideoResolution;
   fps: VideoFps;
   captions: boolean;
+  /** Encoder bitrate in bits per second; the preset default is used when omitted. */
+  bitrate?: number;
+  /** Optional suffix for batch variants, included in the downloaded file name. */
+  fileSuffix?: string;
   audioSamples?: Float32Array;
-  /** Preloaded sprites for scenes that use image cut-outs. */
+  /** Preloaded local sprites and the optional embedded brand logo. */
   spriteImages?: Map<string, HTMLImageElement>;
   signal?: AbortSignal;
   onProgress?: (progress: number) => void;
@@ -56,8 +63,6 @@ export interface SceneSample {
   localTime: number;
 }
 
-const FONT_FAMILY = '"Inter Variable", Inter, "Segoe UI", Arial, sans-serif';
-
 function mp4CodecCandidates(resolution: VideoResolution, fps: VideoFps): string[] {
   if (resolution === 1080) {
     return fps === 60
@@ -83,6 +88,7 @@ export async function selectMp4EncoderConfig(
   fps: VideoFps,
   isConfigSupported?: EncoderSupportCheck,
   aspectRatio: AspectRatio = "16:9",
+  bitrate?: number,
 ): Promise<VideoEncoderConfig | null> {
   const supports = (config: VideoEncoderConfig) => checkEncoderConfig(config, isConfigSupported);
   const { width, height } = exportDimensions(resolution, aspectRatio);
@@ -92,7 +98,7 @@ export async function selectMp4EncoderConfig(
       width,
       height,
       framerate: fps,
-      bitrate: resolution === 1080 ? (fps === 60 ? 14_000_000 : 10_000_000) : (fps === 60 ? 8_000_000 : 6_000_000),
+      bitrate: bitrate ?? Math.round(defaultBitrateMbps("mp4", resolution, fps) * 1_000_000),
       latencyMode: "quality",
       avc: { format: "avc" },
     };
@@ -110,6 +116,7 @@ export async function selectWebmEncoderConfig(
   fps: VideoFps,
   isConfigSupported?: EncoderSupportCheck,
   aspectRatio: AspectRatio = "16:9",
+  bitrate?: number,
 ): Promise<VideoEncoderConfig | null> {
   const { width, height } = exportDimensions(resolution, aspectRatio);
   for (const codec of ["vp8", "vp09.00.10.08", "vp09.00.31.08"]) {
@@ -118,7 +125,7 @@ export async function selectWebmEncoderConfig(
       width,
       height,
       framerate: fps,
-      bitrate: resolution === 1080 ? 10_000_000 : 6_000_000,
+      bitrate: bitrate ?? Math.round(defaultBitrateMbps("webm", resolution, fps) * 1_000_000),
       latencyMode: "quality",
     };
     try {
@@ -286,7 +293,7 @@ function drawElement(
     context.drawImage(image, -element.width / 2, -element.height / 2, element.width, element.height);
   } else if (element.type === "text") {
     context.fillStyle = element.fill;
-    context.font = `${element.fontWeight} ${element.fontSize}px ${FONT_FAMILY}`;
+    context.font = `${element.fontWeight} ${element.fontSize}px ${fontFamilyStack(element.fontFamily ?? "sans")}`;
     context.textAlign = element.anchor === "middle" ? "center" : element.anchor === "start" ? "left" : "right";
     context.textBaseline = "middle";
     // Canvas letterSpacing is available in current Chromium; the cast keeps older DOM libs happy.
@@ -368,15 +375,23 @@ function wrapText(context: CanvasRenderingContext2D, text: string, maxWidth: num
   return lines;
 }
 
-function drawCaptions(context: CanvasRenderingContext2D, text: string, stage: { width: number; height: number }): void {
-  const fontSize = Math.round(Math.min(stage.width, stage.height) * 0.0244);
+function drawCaptions(
+  context: CanvasRenderingContext2D,
+  scene: Scene,
+  beat: Scene["beats"][number],
+  localTime: number,
+  stage: { width: number; height: number },
+): void {
+  const style = captionStyleFor(scene);
+  const colors = captionColors(scene);
+  const fontSize = captionFontSize(scene);
   const lineHeight = Math.round(fontSize * 1.4);
   const horizontalPadding = Math.round(fontSize * 0.82);
   const verticalPadding = Math.round(fontSize * 0.5);
   const maxTextWidth = stage.width * 0.775;
   context.save();
-  context.font = `500 ${fontSize}px ${FONT_FAMILY}`;
-  const lines = wrapText(context, text, maxTextWidth);
+  context.font = `500 ${fontSize}px ${fontFamilyStack(style.fontFamily)}`;
+  const lines = wrapText(context, beat.narration, maxTextWidth);
   if (!lines.length) {
     context.restore();
     return;
@@ -385,18 +400,41 @@ function drawCaptions(context: CanvasRenderingContext2D, text: string, stage: { 
   const boxWidth = Math.min(stage.width * 0.825, Math.max(stage.width * 0.2, textWidth + horizontalPadding * 2));
   const boxHeight = lines.length * lineHeight + verticalPadding * 2;
   const x = (stage.width - boxWidth) / 2;
-  const y = Math.max(stage.height * 0.022, stage.height - stage.height * 0.031 - boxHeight);
-  roundedRectPath(context, x, y, boxWidth, boxHeight, 10);
-  context.fillStyle = "rgba(6, 6, 8, 0.86)";
-  context.fill();
-  context.strokeStyle = "rgba(255, 255, 255, 0.12)";
-  context.lineWidth = 1;
-  context.stroke();
-  context.fillStyle = "#E6E6E9";
-  context.textAlign = "center";
+  const y = style.position === "top"
+    ? Math.max(stage.height * 0.022, stage.height * 0.031)
+    : Math.max(stage.height * 0.022, stage.height - stage.height * 0.031 - boxHeight);
+  if (style.background) {
+    roundedRectPath(context, x, y, boxWidth, boxHeight, 10);
+    context.fillStyle = "rgba(6, 6, 8, 0.86)";
+    context.fill();
+    context.strokeStyle = "rgba(255, 255, 255, 0.12)";
+    context.lineWidth = 1;
+    context.stroke();
+  }
   context.textBaseline = "top";
-  lines.forEach((line, index) => {
-    context.fillText(line, stage.width / 2, y + verticalPadding + index * lineHeight);
+  if (!style.highlight) {
+    context.fillStyle = colors.normal;
+    context.textAlign = "center";
+    lines.forEach((line, index) => {
+      context.fillText(line, stage.width / 2, y + verticalPadding + index * lineHeight);
+    });
+    context.restore();
+    return;
+  }
+
+  const active = activeCaptionWord(beat.narration, localTime, beat.duration, true);
+  let wordIndex = 0;
+  context.textAlign = "left";
+  lines.forEach((line, lineIndex) => {
+    const words = captionWords(line);
+    let wordX = stage.width / 2 - context.measureText(line).width / 2;
+    const wordY = y + verticalPadding + lineIndex * lineHeight;
+    words.forEach((word, index) => {
+      context.fillStyle = wordIndex === active ? colors.highlight : colors.normal;
+      context.fillText(word, wordX, wordY);
+      wordX += context.measureText(`${word}${index < words.length - 1 ? " " : ""}`).width;
+      wordIndex += 1;
+    });
   });
   context.restore();
 }
@@ -447,7 +485,13 @@ export function drawSceneFrame(
     drawElement(context, element, sample.localTime, images);
   }
   context.restore();
-  if (captions && scene.captions) drawCaptions(context, sample.beat.narration, stage);
+  const logo = brandLogoLayout(scene);
+  if (scene.brandLogo && logo) {
+    const image = images?.get(scene.brandLogo.src);
+    if (!image) throw new Error("The brand logo is not available for export");
+    context.drawImage(image, logo.x - logo.width / 2, logo.y - logo.height / 2, logo.width, logo.height);
+  }
+  if (captions && scene.captions) drawCaptions(context, scene, sample.beat, sample.localTime, stage);
   context.restore();
 }
 
@@ -578,8 +622,8 @@ async function renderWebCodecs(
   height: number,
 ): Promise<{ blob: Blob; audioCodec: NarrationAudioCodec | null }> {
   const config = options.format === "mp4"
-    ? await selectMp4EncoderConfig(options.resolution, options.fps, undefined, scene.aspectRatio)
-    : await selectWebmEncoderConfig(options.resolution, options.fps, undefined, scene.aspectRatio);
+    ? await selectMp4EncoderConfig(options.resolution, options.fps, undefined, scene.aspectRatio, options.bitrate)
+    : await selectWebmEncoderConfig(options.resolution, options.fps, undefined, scene.aspectRatio, options.bitrate);
   throwIfCancelled(options.signal);
   if (!config) {
     const format = options.format === "mp4" ? "MP4" : "WebM";
@@ -672,7 +716,10 @@ function collectSpriteSources(elements: readonly Element[]): string[] {
 }
 
 async function loadSpriteImages(scene: Scene): Promise<Map<string, HTMLImageElement>> {
-  const sources = [...new Set(scene.beats.flatMap((beat) => collectSpriteSources(beat.elements)))];
+  const sources = [...new Set([
+    ...scene.beats.flatMap((beat) => collectSpriteSources(beat.elements)),
+    ...(scene.brandLogo ? [scene.brandLogo.src] : []),
+  ])];
   const images = new Map<string, HTMLImageElement>();
   await Promise.all(sources.map(async (source) => {
     const image = new Image();
@@ -680,7 +727,8 @@ async function loadSpriteImages(scene: Scene): Promise<Map<string, HTMLImageElem
     try {
       await image.decode();
     } catch {
-      throw new Error(`The sprite ${source} could not be loaded, so the video was not exported`);
+      const label = source.startsWith("data:") ? "brand logo" : `sprite ${source}`;
+      throw new Error(`The ${label} could not be loaded, so the video was not exported`);
     }
     images.set(source, image);
   }));
@@ -692,6 +740,9 @@ export async function renderSceneVideo(scene: Scene, options: VideoExportOptions
   scene = assertVideoExportScene(scene);
   if (!supportsVideoSettings(options.format, options.resolution, options.fps)) {
     throw new Error("Choose 720p or 1080p at 30 or 60 fps for MP4 or WebM export.");
+  }
+  if (options.bitrate !== undefined && (!Number.isFinite(options.bitrate) || options.bitrate < 500_000 || options.bitrate > 30_000_000)) {
+    throw new Error("Choose an encoder bitrate between 0.5 and 30 Mbps.");
   }
   const support = getVideoExportSupport();
   if (!support.formats[options.format]) {
@@ -726,7 +777,7 @@ export async function renderSceneVideo(scene: Scene, options: VideoExportOptions
     return {
       blob,
       audioCodec: rendered.audioCodec,
-      fileName: createVideoFileName(scene.title, options.format),
+      fileName: createVideoFileName(options.fileSuffix ? `${scene.title} ${options.fileSuffix}` : scene.title, options.format),
       format: options.format,
       mimeType: blob.type || (options.format === "mp4" ? "video/mp4" : "video/webm"),
       width,

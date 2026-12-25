@@ -3,6 +3,7 @@ import { assertSceneQuality, SceneQualityError } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
 import type { QualityReport, Scene } from "../shared/scene.ts";
 import { isLoopbackBaseURL } from "../shared/providers.ts";
+import { enhanceMotionPrompt, isEnhancedPrompt, MAX_PROMPT_LENGTH } from "../shared/prompt.ts";
 import { getProviderConfig, ProviderSetupError } from "./provider.ts";
 import type { ProviderConfig } from "./provider.ts";
 
@@ -81,7 +82,8 @@ Rules:
 - Element types are text, rect, circle, and path. Text requires text, fontSize, fontWeight, anchor (start/middle/end), and fill. Rect requires width, height, radius, fill, and optional stroke/strokeWidth. Circle requires radius, fill, and optional stroke/strokeWidth. Path requires d, fill (a hex colour or "none"), stroke, and strokeWidth. Path data uses only M, L, and Z commands (absolute or relative) so its geometry can be bounds-checked. All colours are six-digit hex values.
 - Coordinates use the stage for the chosen format: 1600×900 landscape, or 900×1600 portrait. x/y are the element centre (or text anchor). Rectangles and circles are drawn around their local origin; path data is also local to its transformed origin. An element is authored in its stage's own units, so never reuse landscape coordinates in a vertical scene.
 - Every element has 2–8 keyframes. The first is at 0; times strictly increase; no keyframe passes its beat duration; at least one keyframe in each beat lands within 0.25 seconds of the beat end. Every keyframe requires at, x, y, scale, opacity, rotation, and ease. Ease is linear, ease-out, ease-in-out, or spring and belongs to the destination segment.
-- Some meaningful element is visible by 0.8 seconds in every beat. Use staggered, eased entrances and subtle continuing movement. No completely static beat, no linear-only beat, and no gap over 1.8 seconds without a keyframe. Keep motion deterministic and seekable; never use random values, wall-clock time, scripts, filters, external images, or network assets.
+- Before authoring keyframes, plan each beat as a tiny shot: subject and action, entrance, one dominant movement, secondary follow-through, and final pose. Use ease-out for entrances, ease-in-out for travel, and spring only for controlled overshoot that settles cleanly. Do not add decorative motion that competes with the message.
+- Some meaningful element is visible by 0.8 seconds in every beat. Use staggered, eased entrances and subtle continuing movement. No completely static beat, no linear-only beat, and no visible dead hold over 1.8 seconds. Keep motion deterministic and seekable; never use random values, wall-clock time, scripts, filters, external images, or network assets.
 - Keep visible elements inside the format's title-safe frame at sampled frames: x=56…1544 and y=48…852 on the 1600×900 stage, or x=56…844 and y=48…1552 on the 900×1600 stage. Off-frame entrance poses must have opacity below 0.08. Avoid overlapping text and keep small props away from copy; only underlying cards or large, quiet backdrops may sit behind text. Path data may contain only M/L/Z commands, numbers, spaces, commas, periods, and minus signs; malformed geometry is rejected.
 - Text is 28–96px, at most 48 characters, with at least 4.5:1 contrast against the actual surface beneath it, not only the scene background. Keep text separated and readable throughout entrances and transitions, not only at a midpoint; moving panels must not create a low-contrast surface beneath copy. Keep narration at 12–160 characters per beat and captions true.
 - Paper-cut verticals are built from flat sheets, not sketches: warm paper stock (for example background #F4EAD8, foreground #241D16, accent #A83E26, muted #6E5D48), sheet fills near #FFFDF7/#EFE0C4, a darker offset rectangle behind each sheet as a cast shadow, slight hand-cut rotation (about -2° to 2°), and small sliding moves with staggered entrances so pieces layer over each other. Keep whole words on one text element; split long subjects into at most two short lines rather than shrinking type below 28px.
@@ -217,10 +219,14 @@ export async function generateLiveScene(
   provider?: ProviderConfig,
 ): Promise<LiveResult> {
   const config = requiredProvider(provider);
+  const directedMessage = enhanceMotionPrompt(message);
   const messages: PromptMessage[] = [
     { role: "system", content: SYSTEM_PROMPT },
-    ...history.slice(-6).map((item) => ({ role: item.role, content: item.content.slice(0, 2000) })),
-    { role: "user", content: `Create a new motion scene for this request:\n${message.slice(0, 2000)}` },
+    ...history.slice(-6).map((item) => ({
+      role: item.role,
+      content: (item.role === "user" ? enhanceMotionPrompt(item.content) : item.content).slice(0, MAX_PROMPT_LENGTH),
+    })),
+    { role: "user", content: `Create a new motion scene for this request${isEnhancedPrompt(directedMessage) ? ". Follow the appended CreVid motion direction" : ""}; preserve every explicit constraint:\n${directedMessage.slice(0, MAX_PROMPT_LENGTH)}` },
   ];
 
   let lastError: unknown;

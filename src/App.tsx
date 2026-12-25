@@ -51,6 +51,7 @@ import { onCloudAuthStateChange, syncCloudLibrary } from "./lib/cloudSync.ts";
 import { createDemoScene } from "../shared/demo.ts";
 import { reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
+import { enhanceMotionPrompt, isEnhancedPrompt, MAX_PROMPT_LENGTH } from "../shared/prompt.ts";
 import { EMPTY_NARRATION_CONFIG } from "../shared/narration.ts";
 import { EMPTY_CLOUD_CONFIG } from "../shared/cloud.ts";
 import type { CloudUser } from "../shared/cloud.ts";
@@ -59,7 +60,7 @@ import type { Project, ProjectTombstone, PublicConfig, ToastMessage } from "./ty
 import "./styles.css";
 
 const WELCOME_PROMPT = "Create a 12-second animation about CreVid Studio";
-const GENERATION_STEPS = ["Reading your direction", "Storyboarding the beats", "Choreographing motion", "Running six quality gates"];
+const GENERATION_STEPS = ["Reading your direction", "Adding motion intent", "Storyboarding the beats", "Choreographing motion", "Running six quality gates"];
 const SUGGESTIONS = [
   { icon: Rocket, title: "Launch a product", subtitle: "Bold, paced, conversion-ready", prompt: "Create a 12-second product launch for a creative app" },
   { icon: Lightbulb, title: "Explain an idea", subtitle: "Turn complexity into clarity", prompt: "Explain how ideas become motion in three simple steps" },
@@ -353,6 +354,22 @@ export default function App() {
         setQualityChecking(false);
       }
     }
+  }
+
+  function enhancePrompt() {
+    const content = input.trim();
+    if (content.length < 2 || generatingRef.current) return;
+    const enhanced = enhanceMotionPrompt(content);
+    if (enhanced === content) {
+      notify(
+        isEnhancedPrompt(content) ? "Motion direction is already included in this prompt" : `Prompts are limited to ${MAX_PROMPT_LENGTH.toLocaleString("en-US")} characters`,
+        "info",
+      );
+      return;
+    }
+    setInput(enhanced);
+    notify("Motion direction added · review it, then send");
+    window.requestAnimationFrame(() => composerRef.current?.focus());
   }
 
   async function sendMessage(promptOverride?: string) {
@@ -744,16 +761,26 @@ export default function App() {
                   placeholder="Describe a scene, mood, or story…"
                   aria-label="Describe your animation"
                   rows={1}
-                  maxLength={2000}
+                  maxLength={MAX_PROMPT_LENGTH}
                   disabled={generating}
                 />
                 <div className="composer-toolbar">
                   <div className="composer-tags">
                     <span className="engine-chip"><Sparkles size={12} /> CreVid Motion AI</span>
+                    <button
+                      type="button"
+                      className={`prompt-enhance-button ${isEnhancedPrompt(input) ? "is-enhanced" : ""}`}
+                      onClick={enhancePrompt}
+                      disabled={generating || input.trim().length < 2}
+                      aria-label={isEnhancedPrompt(input) ? "Motion direction added" : "Enhance prompt"}
+                      title="Add explicit format, motion, camera, and ending direction"
+                    >
+                      <WandSparkles size={12} /><span>{isEnhancedPrompt(input) ? "Direction added" : "Enhance"}</span>
+                    </button>
                     <span className="composer-mode">{config.mode === "live" ? config.model : "Built-in demo"}</span>
                   </div>
                   <div className="composer-actions">
-                    <span className="character-count">{input.length > 1800 ? `${input.length}/2000` : "↵ to send"}</span>
+                    <span className="character-count">{input.length > MAX_PROMPT_LENGTH - 200 ? `${input.length}/${MAX_PROMPT_LENGTH}` : "↵ to send"}</span>
                     <button
                       type={generating ? "button" : "submit"}
                       className="send-button"
@@ -767,7 +794,7 @@ export default function App() {
                   </div>
                 </div>
               </form>
-              <div className="composer-footnote"><span>Shift + ↵ for a new line</span><span><ShieldCheck size={11} /> Server-validated</span></div>
+              <div className="composer-footnote"><span>Shift + ↵ for a new line</span><span><ShieldCheck size={11} /> Motion brief + quality checked</span></div>
             </div>
           </section>
 

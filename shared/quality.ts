@@ -1,7 +1,7 @@
 import { cameraViewport, formatRules, sceneFormat } from "./format.ts";
 import type { FormatRules } from "./format.ts";
 import { boundsOverlap, elementBounds, flattenElements, pathLocalBounds, sampleTransform } from "./motion.ts";
-import type { Bounds, SampledElement } from "./motion.ts";
+import type { Bounds, SampledElement, Transform } from "./motion.ts";
 import type { Beat, Element, Keyframe, QualityCheck, QualityReport, Scene } from "./scene.ts";
 import { safeFrame, stageDimensions } from "./stage.ts";
 
@@ -94,13 +94,16 @@ function result(
   };
 }
 
-function keyframesOf(element: Element): Keyframe[] {
-  if (element.type !== "group") return element.keyframes;
-  return [...element.keyframes, ...element.children.flatMap(keyframesOf)];
+function keyframeListsOf(element: Element): Keyframe[][] {
+  return [element.keyframes, ...(element.type === "group" ? element.children.flatMap(keyframeListsOf) : [])];
+}
+
+function motionKeyframeLists(beat: Beat): Keyframe[][] {
+  return [...(beat.camera ? [beat.camera] : []), ...beat.elements.flatMap(keyframeListsOf)];
 }
 
 function beatKeyframes(beat: Beat): Keyframe[] {
-  return [...(beat.camera ?? []), ...beat.elements.flatMap(keyframesOf)];
+  return motionKeyframeLists(beat).flat();
 }
 
 function groupDepth(element: Element): number {
@@ -108,7 +111,7 @@ function groupDepth(element: Element): number {
   return 1 + Math.max(...element.children.map(groupDepth));
 }
 
-function sampledTimes(beat: Beat): number[] {
+function keyframeTimes(beat: Beat): number[] {
   return Array.from(new Set([
     0,
     beat.duration / 2,
@@ -117,9 +120,27 @@ function sampledTimes(beat: Beat): number[] {
   ])).filter((time) => time >= 0 && time <= beat.duration).sort((a, b) => a - b);
 }
 
-/** Sample transitions as well as keys so brief copy collisions and contrast changes are visible. */
-function textReviewTimes(beat: Beat): number[] {
-  const keys = sampledTimes(beat);
+/** Exact stationary points of the shared spring curve, where overshoot reaches its extrema. */
+function springExtremaTimes(frames: Keyframe[]): number[] {
+  const times: number[] = [];
+  for (let index = 1; index < frames.length; index += 1) {
+    const from = frames[index - 1];
+    const to = frames[index];
+    if (to.ease !== "spring") continue;
+    for (let root = 1; root <= 3; root += 1) {
+      const progress = (root * Math.PI - Math.atan(2 / 3)) / 9;
+      if (progress > 0 && progress < 1) times.push(from.at + (to.at - from.at) * progress);
+    }
+  }
+  return times;
+}
+
+/**
+ * Review rendered transitions, not just authoring keys. Regular samples catch brief collisions;
+ * spring extrema add the exact overshoot peaks that a fixed frame rate could otherwise miss.
+ */
+function reviewTimes(beat: Beat): number[] {
+  const keys = keyframeTimes(beat);
   const times = new Set<number>(keys);
   for (let index = 0; index < keys.length - 1; index += 1) {
     const from = keys[index];
@@ -127,7 +148,10 @@ function textReviewTimes(beat: Beat): number[] {
     const span = Math.max(1, Math.ceil((to - from) * 4));
     for (let step = 1; step < span; step += 1) times.add(from + ((to - from) * step) / span);
   }
-  return [...times].sort((a, b) => a - b);
+  for (const frames of motionKeyframeLists(beat)) {
+    for (const time of springExtremaTimes(frames)) times.add(time);
+  }
+  return [...times].filter((time) => time >= 0 && time <= beat.duration).sort((a, b) => a - b);
 }
 
 function reviewTimeline(scene: Scene, rules: FormatRules): QualityCheck {
@@ -166,25 +190,10 @@ function reviewCamera(scene: Scene, beat: Beat, rules: FormatRules, issues: stri
     return;
   }
   const { width, height } = stageDimensions(scene.aspectRatio);
-  // Sample between keyframes too: a pan can leave the stage mid-move even when both keys are legal.
+  // Sample the same eased camera transform used by the player and exporter.
   const frames = beat.camera;
-  const samples: { x: number; y: number; scale: number }[] = [];
-  for (let index = 0; index < frames.length; index += 1) {
-    const frame = frames[index];
-    samples.push(frame);
-    const next = frames[index + 1];
-    if (!next) break;
-    const span = Math.max(1, Math.ceil((next.at - frame.at) * 4));
-    for (let step = 1; step < span; step += 1) {
-      const ratio = step / span;
-      samples.push({
-        x: frame.x + (next.x - frame.x) * ratio,
-        y: frame.y + (next.y - frame.y) * ratio,
-        scale: frame.scale + (next.scale - frame.scale) * ratio,
-      });
-    }
-  }
-  for (const frame of samples) {
+  for (const time of reviewTimes(beat)) {
+    const frame = sampleTransform(frames, time);
     if (frame.scale < 0.999) {
       issues.push(`${beat.id} camera zooms out past the stage`);
       break;
@@ -201,7 +210,7 @@ function reviewCamera(scene: Scene, beat: Beat, rules: FormatRules, issues: stri
 function cameraTextIssues(scene: Scene, beat: Beat): string[] {
   if (!beat.camera) return [];
   const frames = beat.camera;
-  for (const time of textReviewTimes(beat)) {
+  for (const time of reviewTimes(beat)) {
     const frame = sampleTransform(frames, time);
     const view = cameraViewport(scene.aspectRatio, frame.x, frame.y, frame.scale);
     for (const leaf of flattenElements(beat.elements, time)) {
@@ -217,7 +226,7 @@ function cameraTextIssues(scene: Scene, beat: Beat): string[] {
 /** Every joint must stay closed: its paint has to reach the pivot it rotates around. */
 function jointGaps(beat: Beat): string[] {
   const issues: string[] = [];
-  const times = sampledTimes(beat);
+  const times = reviewTimes(beat);
   const visit = (element: Element) => {
     if (element.type !== "group") return;
     for (const time of times) {
@@ -248,7 +257,7 @@ function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
     reviewCamera(scene, beat, rules, issues);
     issues.push(...cameraTextIssues(scene, beat));
     if (rules.maxDepth > 0) issues.push(...jointGaps(beat));
-    const times = sampledTimes(beat);
+    const times = reviewTimes(beat);
 
     for (const time of times) {
       const leaves = flattenElements(beat.elements, time);
@@ -267,7 +276,7 @@ function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
       }
     }
 
-    for (const time of textReviewTimes(beat)) {
+    for (const time of reviewTimes(beat)) {
       const leaves = flattenElements(beat.elements, time);
       const textBounds = new Map<string, Bounds>();
       for (const leaf of leaves) {
@@ -287,7 +296,7 @@ function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
       }
     }
 
-    for (const time of textReviewTimes(beat)) {
+    for (const time of reviewTimes(beat)) {
       const leaves = flattenElements(beat.elements, time);
       for (let textIndex = 0; textIndex < leaves.length; textIndex += 1) {
         const textLeaf = leaves[textIndex];
@@ -311,6 +320,44 @@ function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
   return result("composition", "Safe composition", issues, "Clear type · no prop collisions · title-safe frames");
 }
 
+interface MotionSnapshot {
+  leaves: SampledElement[];
+  camera: Transform | null;
+}
+
+function motionSnapshot(beat: Beat, time: number): MotionSnapshot {
+  return {
+    leaves: flattenElements(beat.elements, time),
+    camera: beat.camera ? sampleTransform(beat.camera, time) : null,
+  };
+}
+
+function transformChanged(before: Transform, after: Transform): boolean {
+  return Math.abs(before.x - after.x) > 0.01
+    || Math.abs(before.y - after.y) > 0.01
+    || Math.abs(before.scale - after.scale) > 0.001
+    || Math.abs(before.opacity - after.opacity) > 0.001
+    || Math.abs(before.rotation - after.rotation) > 0.01;
+}
+
+function visibleMotionChanged(before: MotionSnapshot, after: MotionSnapshot): boolean {
+  if (before.camera && after.camera) {
+    // The player and exporter consume only camera x/y/scale; rotation and opacity are not rendered.
+    if (Math.abs(before.camera.x - after.camera.x) > 0.01
+      || Math.abs(before.camera.y - after.camera.y) > 0.01
+      || Math.abs(before.camera.scale - after.camera.scale) > 0.001) return true;
+  }
+  if (before.leaves.length !== after.leaves.length) return true;
+  return before.leaves.some((leaf, index) => {
+    const other = after.leaves[index];
+    if (!other || leaf.element.id !== other.element.id) return true;
+    const wasVisible = leaf.transform.opacity >= 0.08;
+    const isVisible = other.transform.opacity >= 0.08;
+    if (wasVisible !== isVisible) return true;
+    return wasVisible && isVisible && transformChanged(leaf.transform, other.transform);
+  });
+}
+
 function reviewMotion(scene: Scene): QualityCheck {
   const issues: string[] = [];
 
@@ -318,31 +365,28 @@ function reviewMotion(scene: Scene): QualityCheck {
     const opening = flattenElements(beat.elements, 0.8);
     if (!opening.some((leaf) => leaf.transform.opacity > 0.1)) issues.push(`${beat.id} has a blank opening`);
 
-    const earlier = flattenElements(beat.elements, 0.15);
-    const later = flattenElements(beat.elements, Math.max(0.2, beat.duration - 0.05));
-    const moves = earlier.some((leaf, index) => {
-      const other = later[index];
-      if (!other) return true;
-      return (["x", "y", "scale", "opacity", "rotation"] as const).some(
-        (key) => Math.abs(leaf.transform[key] - other.transform[key]) > 0.01,
-      );
-    });
-    const cameraMoves = Boolean(beat.camera) && beat.camera!.some((frame, index) => {
-      const first = beat.camera![0];
-      return index > 0 && (frame.x !== first.x || frame.y !== first.y || frame.scale !== first.scale);
-    });
-    if (!moves && !cameraMoves) issues.push(`${beat.id} is completely static`);
+    const times = reviewTimes(beat);
+    let previous = motionSnapshot(beat, times[0]);
+    let holdStart = times[0];
+    let longestHold = 0;
+    let moves = false;
+    for (const time of times.slice(1)) {
+      const current = motionSnapshot(beat, time);
+      if (visibleMotionChanged(previous, current)) {
+        moves = true;
+        holdStart = time;
+      } else {
+        longestHold = Math.max(longestHold, time - holdStart);
+      }
+      previous = current;
+    }
+    if (!moves) issues.push(`${beat.id} is completely static`);
+    if (longestHold > 1.8) issues.push(`${beat.id} has a ${longestHold.toFixed(1)}s visible dead hold`);
 
-    const leaves = beat.elements.flatMap((element) => (element.type === "group" ? [element, ...element.children] : [element]));
-    const hasEasing = leaves.some((element) => element.keyframes.slice(1).some((frame) => frame.ease !== "linear"));
+    const hasEasing = motionKeyframeLists(beat).some((frames) => frames.slice(1).some((frame) => frame.ease !== "linear"));
     if (!hasEasing) issues.push(`${beat.id} needs intentional easing`);
-
-    const times = Array.from(new Set([0, beat.duration, ...beatKeyframes(beat).map((frame) => frame.at)]))
-      .sort((a, b) => a - b);
-    const longestHold = Math.max(...times.slice(1).map((time, index) => time - times[index]));
-    if (longestHold > 1.8) issues.push(`${beat.id} has a ${longestHold.toFixed(1)}s dead hold`);
   }
-  return result("motion", "Purposeful motion", issues, "No blank openings · eased movement in every beat");
+  return result("motion", "Purposeful motion", issues, "No blank openings · eased transitions · no visible dead holds");
 }
 
 function reviewLegibility(scene: Scene): QualityCheck {
@@ -352,7 +396,7 @@ function reviewLegibility(scene: Scene): QualityCheck {
   const contrastFailures = new Set<string>();
 
   for (const beat of scene.beats) {
-    for (const time of textReviewTimes(beat)) {
+    for (const time of reviewTimes(beat)) {
       const leaves = flattenElements(beat.elements, time);
       for (let index = 0; index < leaves.length; index += 1) {
         const leaf = leaves[index];

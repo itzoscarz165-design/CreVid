@@ -61,8 +61,8 @@ surface they actually sit on, not only on the background.
 `paperFrames()` in [`shared/paper.ts`](../shared/paper.ts) turns one entrance and one settle pose into
 at most seven keyframes: an opacity/offset entrance with `ease-out`, then evenly spaced slides with a
 small drift and a `sin`-shaped rotation wobble. Pieces arrive with staggered delays so they layer over
-each other like sheets of paper being placed by hand, and the frame spacing keeps every beat inside
-the dead-hold rule.
+each other like sheets of paper being placed by hand. The quality gate compares rendered visible-motion
+snapshots throughout each beat, so frequent static keyframes cannot disguise a dead hold.
 
 Everything is deterministic: no randomness, wall-clock time, textures, filters, or external assets.
 

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createDemoReply, createDemoScene } from "../shared/demo.ts";
 import { assertSceneQuality, reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
+import { enhanceMotionPrompt, MAX_PROMPT_LENGTH } from "../shared/prompt.ts";
 import { generateLiveScene, hasLiveAI, LiveAIError, testProviderConnection } from "./ai.ts";
 import { generateNarration, NarrationAIError, testNarrationConnection } from "./narration.ts";
 import { getPublicCloudSettings } from "./cloudConfig.ts";
@@ -44,7 +45,7 @@ const historySchema = z.array(
 
 const chatSchema = z
   .object({
-    message: z.string().trim().min(2).max(2000),
+    message: z.string().trim().min(2).max(MAX_PROMPT_LENGTH),
     history: historySchema.max(12).default([]),
   })
   .strict();
@@ -205,19 +206,20 @@ app.post("/api/narration/generate", async (request, response) => {
 app.post("/api/chat", async (request, response) => {
   const parsed = chatSchema.safeParse(request.body);
   if (!parsed.success) {
-    response.status(400).json({ error: "Send a message between 2 and 2,000 characters", details: parsed.error.issues });
+    response.status(400).json({ error: `Send a message between 2 and ${MAX_PROMPT_LENGTH.toLocaleString("en-US")} characters`, details: parsed.error.issues });
     return;
   }
 
   try {
+    const directedMessage = enhanceMotionPrompt(parsed.data.message);
     if (!hasLiveAI()) {
-      const scene = createDemoScene(parsed.data.message);
+      const scene = createDemoScene(directedMessage);
       const quality = assertSceneQuality(scene);
       response.json({ reply: createDemoReply(scene), scene, quality, mode: "demo" });
       return;
     }
 
-    const result = await generateLiveScene(parsed.data.message, parsed.data.history);
+    const result = await generateLiveScene(directedMessage, parsed.data.history);
     response.json({ ...result, mode: "live" });
   } catch (error) {
     if (error instanceof LiveAIError) {

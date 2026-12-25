@@ -75,6 +75,18 @@ test("camera viewports stay inside the stage when zoomed in", () => {
   assert.ok(outside.left < 0 && outside.top < 0);
 });
 
+test("spring motion preserves positional follow-through without invalid render channels", () => {
+  const frames = [
+    { at: 0, x: 0, y: 0, scale: 1, opacity: 1, rotation: 0, ease: "linear" as const },
+    { at: 1, x: 100, y: 0, scale: 0.05, opacity: 0, rotation: 0, ease: "spring" as const },
+  ];
+  const overshoot = sampleTransform(frames, 0.28373222778246954);
+  assert.ok(overshoot.x > 100, "position should retain its intentional spring overshoot");
+  assert.equal(overshoot.opacity, 0);
+  assert.equal(overshoot.scale, 0.05);
+  assert.deepEqual(sampleTransform(frames, 1), frames[1]);
+});
+
 test("joint transforms compose position, rotation, scale, and opacity", () => {
   const parent = { x: 100, y: 100, scale: 1, rotation: 90, opacity: 0.5 };
   const child = { x: 10, y: 0, scale: 2, rotation: 10, opacity: 0.5 };

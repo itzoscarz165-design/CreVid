@@ -101,7 +101,7 @@ This is cut-paper **motion graphics**, not a paper-puppet film: there are no cha
 
 ## Paper-puppet shorts
 
-Choose **Paper puppet** on the welcome screen for a 36-second landscape demo or **Puppet vertical** for 9:16, or ask for a **puppet**, **paper puppet**, **marionette**, **jointed**, or **cut-out character** piece. The demo creates a six-shot jointed cut-out short with layered scenery and camera pans/zooms. It defaults to 9:16; add **landscape**, **wide**, **16:9**, or **cinematic** for the wide stage.
+Choose **Paper puppet** on the welcome screen for a 36-second landscape demo or **Puppet vertical** for a 9:16 paper-2D TikTok demo, or ask for a **puppet**, **paper puppet**, **marionette**, **jointed**, or **cut-out character** piece. The demo creates a six-shot jointed cut-out short with layered scenery and camera pans/zooms. It defaults to 9:16; add **landscape**, **wide**, **16:9**, or **cinematic** for the wide stage. Explicit **TikTok**, **Reels**, **Shorts**, or **short-form** vertical puppet prompts add a camera-safe opening hook, chapter tabs, an anticipation crouch, damped landing follow-through, and a follow CTA without changing the ordinary demo.
 
 The demo clamps runtime to **24–48 seconds** (default 36); the broader **20–90 second** format rule allows a live model to pace longer stories. Puppet scenes use vector cut-outs and local sprites only. **There is no music, ambience, SFX, or audio asset pipeline**; the short is silent unless narration is synthesized separately. See **[paper-puppet format, rig, camera, and limits](docs/puppet.md)**.
 

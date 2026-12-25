@@ -21,10 +21,18 @@ Add `landscape`, `wide`, `16:9`, or `cinematic` to get the wide stage instead of
 ```text
 Make a 36-second paper puppet short about a fox crossing a river
 Make a landscape puppet animation about a lighthouse keeper
+Create a 36-second vertical paper puppet TikTok about a fox crossing a wall
 ```
 
+For explicit **TikTok**, **Reels**, **Shorts**, or **short-form** vertical requests, the built-in demo
+adds a prompt-fitted opening hook, chapter tabs, and a `FOLLOW FOR MORE · CREVID` closing CTA. The
+obstacle and leap shots gain an anticipation crouch, and the landing uses damped root, arm, head, and
+tail follow-through before coming to rest. These changes are opt-in: ordinary puppet prompts keep the
+original six-shot presentation and identical motion keys. The welcome
+screen's **Puppet vertical** card demonstrates the paper-2D TikTok variant without adding another card.
+
 Examples live in [`shared/puppet.ts`](../shared/puppet.ts); live AI follows the same trigger words
-plus the puppet rules in the scene prompt in [`server/ai.ts`](../server/ai.ts).
+plus the puppet and short-form rules in the scene prompt in [`server/ai.ts`](../server/ai.ts).
 
 ## Format
 
@@ -80,8 +88,10 @@ translate(width / 2, height / 2) · scale(camera.scale) · translate(-camera.x, 
 ```
 
 `reviewCamera` rejects a zoom below 1 and any view that leaves the stage — at keyframes **and**
-between them, since a pan can slide out of frame mid-move even when both keys are legal. The demo
-authors its keys as fractions of the stage and clamps them, so the same shot works on 9:16 and 16:9.
+between them, since a pan can slide out of frame mid-move even when both keys are legal. The composition
+gate also samples text against the zoomed camera viewport, not just the outer stage safe frame; this
+keeps TikTok hooks, chapter tabs, and CTAs visible during pushes and pans. The demo authors its keys as
+fractions of the stage and clamps them, so the same shot works on 9:16 and 16:9.
 
 ## Sprites
 
@@ -103,6 +113,12 @@ and fails honestly if an image cannot be loaded rather than drawing a silent bla
 4. **The paper wall** — a kraft sheet grows in front of the figure; the camera drifts right.
 5. **The leap** — a full arc that lifts the articulated feet clear of the wall's top edge and travels across it in either aspect ratio.
 6. **Resolved** — the figure settles and a title card rises with `MAKE IT MOVE` / `CREVID STUDIO`.
+
+In the opt-in vertical short-form variant, shot 1 also carries a two-line hook card, shots 2–4 and 6
+carry short chapter tabs, and the resolved card's small line becomes the follow CTA. Shot 5 deliberately
+keeps the leap clear of overlays. All type is fitted and checked against the moving camera viewport.
+The short-form leap crouches for its first 16% before a 74% travel arc; the settled shot's exponential
+decay ends at the rest pose rather than leaving a permanent offset.
 
 Palette: paper stock `#F4EAD8`, ink `#241D16`, terracotta `#A83E26`, muted `#6E5D48`, sheet
 `#FFFDF7`, kraft `#EFE0C4`, hills `#E3D0AF`/`#D3BC95`, ground `#DCC9A6`.
@@ -127,6 +143,7 @@ npm run check
 `server/puppet-scene.test.ts` covers format detection, the 24–48 s demo clamp, joint structure and
 local offsets, nested elbows/knees, alternating walk bends and root travel, mid-leap foot clearance,
 camera presence and movement, the joint-pivot failure, camera-outside-stage and zoom-out failures,
+camera-clipped text, opt-in short-form overlays, long-hook fitting, anticipation and damped landing,
 sprite acceptance and rejection, the element/keyframe/id budget, the landscape stage, the untouched
 spot and paper formats, and the demo reply copy. `server/format.test.ts`, `server/stage.test.ts`, and
 `server/paper-scene.test.ts` cover the shared format rules and the other two formats.

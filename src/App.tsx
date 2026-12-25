@@ -65,17 +65,17 @@ const SUGGESTIONS = [
   { icon: Lightbulb, title: "Explain an idea", subtitle: "Turn complexity into clarity", prompt: "Explain how ideas become motion in three simple steps" },
   { icon: Clapperboard, title: "Paper-cut short", subtitle: "Vertical, layered, hand-cut", prompt: "Make a 20-second paper-cut short about starting something new" },
   { icon: WandSparkles, title: "Paper puppet", subtitle: "Jointed characters · camera moves", prompt: "Create a 36-second landscape paper puppet about a fox crossing a wall" },
-  { icon: MonitorPlay, title: "Puppet vertical", subtitle: "9:16 · six-shot jointed short", prompt: "Create a 36-second vertical paper puppet about a fox crossing a wall" },
+  { icon: MonitorPlay, title: "Puppet vertical", subtitle: "9:16 · paper 2D TikTok", prompt: "Create a 36-second vertical paper puppet TikTok about a fox crossing a wall" },
   { icon: Type, title: "Create a title ident", subtitle: "Make a memorable opening frame", prompt: "Animate a bold title ident for CreVid" },
 ];
 
 const STANDARDS = [
-  { title: "Timeline", text: "8–18 seconds, exact beat math, no keyframe overruns or unfinished endings." },
-  { title: "Safe composition", text: "Title-safe frames, readable hierarchy, and no colliding text at sampled frames." },
+  { title: "Timeline", text: "Format-specific runtimes, exact beat math, no keyframe overruns or unfinished endings." },
+  { title: "Safe composition", text: "Stage- and camera-safe frames, readable hierarchy, and no colliding text at sampled frames." },
   { title: "Purposeful motion", text: "Visible openings, intentional easing, movement in every beat, and no dead holds." },
   { title: "Legibility", text: "Type at 28px or larger, concise copy, and text contrast of at least 4.5:1." },
   { title: "Narration & captions", text: "Useful caption copy for every beat, with a clear beginning, development, and resolution." },
-  { title: "Render budget", text: "Deterministic vector scenes with at most eight elements and 56 keyframes per beat." },
+  { title: "Render budget", text: "Format-specific vector element, path, keyframe, and joint-depth budgets." },
 ];
 
 type ModalName = "palette" | "standards" | "shortcuts" | "api-keys" | "connection" | "narration" | "account" | "library" | "export" | null;

@@ -93,7 +93,7 @@ export function enhanceMotionPrompt(prompt: string): string {
     : "Resolve every moving part into a stable, high-contrast final frame";
   const direction = [
     `- Format: ${format}; ${beats}; ${runtime}.`,
-    "- Subject: preserve the author's subject, message, audience, style, and explicit constraints; never substitute a generic concept.",
+    "- Creative explanation: Expand the author's exact idea into a clear visual story. Establish the subject and context, demonstrate the main action or benefit, and resolve with a concise takeaway; preserve the stated audience, message, style, and constraints without inventing facts or substituting a generic concept.",
     `- Motion: ${motion}. Give each beat a visible entrance, one clear main action, secondary follow-through, and no dead holds.`,
     `- Composition: ${camera}; keep type legible throughout every transition.`,
     `- Ending: ${ending}.`,

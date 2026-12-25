@@ -29,6 +29,9 @@ test("prompt enhancement adds explicit animation direction and remains editable"
   assert.equal(promptSource(enhanced), original);
   assert.match(enhanced, new RegExp(PROMPT_DIRECTION_HEADER));
   assert.match(enhanced, /Format: 16:9 landscape motion spot/);
+  assert.match(enhanced, /Creative explanation: Expand the author's exact idea into a clear visual story/);
+  assert.match(enhanced, /Establish the subject and context, demonstrate the main action or benefit/);
+  assert.match(enhanced, /resolve with a concise takeaway/);
   assert.match(enhanced, /controlled spring overshoot/);
   assert.match(enhanced, /visible entrance, one clear main action, secondary follow-through/);
   assert.match(enhanced, /stable, high-contrast final frame/);

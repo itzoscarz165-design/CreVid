@@ -1,7 +1,7 @@
 import { clamp, estimateTextWidth } from "./motion.ts";
 import { createPaperReply, createPaperScene } from "./paper.ts";
 import { createPuppetReply, createPuppetScene } from "./puppet.ts";
-import { isPaperRequest, isPuppetRequest, requestedDurationSeconds, titleFromPrompt, wantsLandscape } from "./prompt.ts";
+import { isPaperRequest, isPuppetRequest, promptSource, requestedDurationSeconds, titleFromPrompt, wantsLandscape } from "./prompt.ts";
 import { sceneSchema } from "./scene.ts";
 import type { Element, Keyframe, Scene } from "./scene.ts";
 import type { Transform } from "./motion.ts";
@@ -86,18 +86,20 @@ function sceneLabels(prompt: string): [string, string, string] {
 }
 
 export function createDemoScene(prompt: string): Scene {
+  // Direction is authoring guidance for live AI, not a second set of demo classification keywords.
+  const source = promptSource(prompt);
   // Jointed-character prompts get the puppet format before the flat paper-cut check.
-  if (isPuppetRequest(prompt)) return createPuppetScene(prompt, wantsLandscape(prompt) ? "16:9" : "9:16");
+  if (isPuppetRequest(source)) return createPuppetScene(source, wantsLandscape(source) ? "16:9" : "9:16");
   // Vertical paper-cut prompts get their own stage and layout instead of the landscape template.
-  if (isPaperRequest(prompt)) return createPaperScene(prompt);
+  if (isPaperRequest(source)) return createPaperScene(source);
 
-  const title = titleFromPrompt(prompt);
-  const requested = requestedDurationSeconds(prompt);
+  const title = titleFromPrompt(source);
+  const requested = requestedDurationSeconds(source);
   const duration = requested === null ? 11.4 : clamp(requested, 9, 15);
   const firstDuration = Number((duration * 0.32).toFixed(2));
   const secondDuration = Number((duration * 0.36).toFixed(2));
   const finalDuration = Number((duration - firstDuration - secondDuration).toFixed(2));
-  const labels = sceneLabels(prompt);
+  const labels = sceneLabels(source);
   const foreground = "#F5F3EF";
   const accent = "#FF624D";
   const muted = "#A2A2AC";

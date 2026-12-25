@@ -773,7 +773,7 @@ export default function App() {
                       onClick={enhancePrompt}
                       disabled={generating || input.trim().length < 2}
                       aria-label={isEnhancedPrompt(input) ? "Motion direction added" : "Enhance prompt"}
-                      title="Add explicit format, motion, camera, and ending direction"
+                      title="Explain the idea and add format, motion, camera, and ending direction"
                     >
                       <WandSparkles size={12} /><span>{isEnhancedPrompt(input) ? "Direction added" : "Enhance"}</span>
                     </button>

@@ -169,7 +169,7 @@ The **CreVid Motion Standard** is an updated set of rules that refines animation
 
 Automated review samples the same eased transforms used by the player and exporter at keyframes, dense transition times, and exact spring overshoot extrema. It checks transitional text collisions, contrast, camera framing, and visible motion rather than relying only on authoring keys. Player timecodes and beat labels support the full 90-second/12-beat puppet contract. Automated review does not replace a human director’s final creative review.
 
-**Prompt Enhance** preserves the author’s original words and appends a concise, reviewable brief covering format, runtime, entrances, the main action, follow-through, camera/composition, and the ending. Clicking **Enhance** only updates the composer—it never auto-generates or duplicates the brief. Prompts are limited to 4,000 characters; when there is no room for the block, the compiler leaves the original prompt untouched instead of truncating it. Live-provider output still requires validation and creative review.
+**Prompt Enhance** preserves the author’s original words and appends a concise, reviewable brief covering the creative explanation, format, runtime, entrances, the main action or benefit, follow-through, camera/composition, and the ending takeaway. Clicking **Enhance** only updates the composer—it never auto-generates or duplicates the brief. Prompts are limited to 4,000 characters; when there is no room for the block, the compiler leaves the original prompt untouched instead of truncating it. Live-provider output still requires validation and creative review.
 
 ## Keyboard controls
 

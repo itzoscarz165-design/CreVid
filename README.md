@@ -141,7 +141,7 @@ The schema enables owner-only RLS policies and least-privilege authenticated gra
 - **Local provider setup** — provider presets, write-only key storage, connection tests, and disconnect controls.
 - **Separate narration setup** — independent TTS credentials, provider compatibility controls, test/disconnect flows, and honest capability checks.
 - **Three formats** — landscape motion spots, vertical 9:16 paper-cut shorts, and jointed paper-puppet shorts in 9:16 or 16:9, all deterministic and exportable.
-- **Live SVG canvas** — deterministic animation with play/pause, seeking, beat navigation, speed, captions, restart, and fullscreen.
+- **Live SVG canvas** — deterministic animation with play/pause, seeking, beat navigation, speed, captions, restart, optional loop preview, and fullscreen.
 - **Hard quality control** — schema validation on the server, a second validation in the browser, and a visible six-gate report.
 - **Automatic repair** — an invalid live-AI result gets one grounded repair request; it is rejected if it still fails.
 - **Scene library** — up to eight scenes and their conversations are saved in the current browser, with validated persistence and deletion tombstones.
@@ -182,6 +182,7 @@ Automated review samples transformed frames at keyframes and between them, inclu
 | Seek backward / forward | `←` / `→` |
 | Seek five seconds | `Shift + ←` / `Shift + →` |
 | Restart | `Home` |
+| Loop preview (focused player) | `L` |
 | Captions | `C` |
 | Slower / faster | `<` / `>` |
 | Fullscreen | `F` |

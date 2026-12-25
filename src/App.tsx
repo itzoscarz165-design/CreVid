@@ -814,7 +814,7 @@ export default function App() {
               </span>
             </div>
             <QualityPanel report={quality} checking={qualityChecking} onRerun={() => void runQuality()} onShowStandards={() => openModal("standards")} />
-            <div className="player-hint"><Keyboard size={12} /> Space to play · ← → to seek · C for captions · F for fullscreen</div>
+            <div className="player-hint"><Keyboard size={12} /> Space to play · ← → to seek · L to loop · C for captions · F for fullscreen</div>
           </section>
 
           <aside className="canvas-rail" aria-label="Minimized live canvas controls">
@@ -871,7 +871,7 @@ export default function App() {
       {modal === "shortcuts" && (
         <Modal title="Keyboard shortcuts" eyebrow="MOVE AT THE SPEED OF THOUGHT" onClose={() => setModal(null)} className="shortcuts-modal">
           <div className="shortcut-group"><h3>Workspace</h3>{[["Command palette", "⌘ / Ctrl + K"], ["This shortcut guide", "?"], ["Send message", "Enter"], ["New line", "Shift + Enter"], ["Close dialog", "Esc"]].map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}</div>
-          <div className="shortcut-group"><h3>Scene player <span>Focus the player first</span></h3>{[["Play / pause", "Space"], ["Seek backward / forward", "← / →"], ["Seek five seconds", "Shift + ← / →"], ["Restart", "Home"], ["Captions", "C"], ["Slower / faster", "< / >"], ["Fullscreen", "F"]].map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}</div>
+          <div className="shortcut-group"><h3>Scene player <span>Focus the player first</span></h3>{[["Play / pause", "Space"], ["Seek backward / forward", "← / →"], ["Seek five seconds", "Shift + ← / →"], ["Restart", "Home"], ["Loop preview", "L"], ["Captions", "C"], ["Slower / faster", "< / >"], ["Fullscreen", "F"]].map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}</div>
         </Modal>
       )}
 

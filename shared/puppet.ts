@@ -1,5 +1,5 @@
-import { clamp } from "./motion.ts";
-import { requestedDurationSeconds, titleFromPrompt } from "./prompt.ts";
+import { clamp, estimateTextWidth } from "./motion.ts";
+import { isShortFormRequest, requestedDurationSeconds, titleFromPrompt } from "./prompt.ts";
 import { sceneSchema } from "./scene.ts";
 import type { Element, Keyframe, Scene } from "./scene.ts";
 import { stageDimensions } from "./stage.ts";
@@ -102,6 +102,53 @@ function hill(id: string, radius: number, fill: string, keyframes: Keyframe[], f
 
 function text(id: string, value: string, fontSize: number, fill: string, keyframes: Keyframe[]): Element {
   return { id, type: "text", text: value, fontSize, fontWeight: 650, anchor: "middle", fill, keyframes };
+}
+
+/** A shared entrance keeps a hook card and its type together as one layered paper cut-out. */
+function enterTogether(duration: number, x: number, y: number, opacity = 1, drift = 14): Keyframe[] {
+  return timeline(duration, (progress) => {
+    const reveal = clamp((progress - 0.02) * 5);
+    return pose(x, y + (1 - reveal) * drift, opacity * reveal);
+  }, "ease-out");
+}
+
+/** Fit a prompt-derived hook without letting long subjects shrink below readable type. */
+function hookHeadline(title: string): { value: string; size: number } {
+  let value = title.replace(/\s+/g, " ").trim();
+  while (value.length > 16 && estimateTextWidth(value, 28, 650) > 640) {
+    value = `${value.slice(0, -2).trim()}…`;
+  }
+  const size = Math.max(28, Math.min(44, Math.floor((44 * 640) / Math.max(1, estimateTextWidth(value, 44, 650)))));
+  return { value, size };
+}
+
+/** Vertical short-form opening: a high-contrast hook in the empty upper band of the stage. */
+function shortFormHook(duration: number, layout: Layout, title: string): Element[] {
+  const x = layout.width / 2;
+  const y = layout.height * 0.3;
+  const headline = hookHeadline(title);
+  return [
+    rect("hook-shadow", 738, 112, 16, PAPER_SHADOW, enterTogether(duration, x + 8, y + 8, 0.5, 16)),
+    rect("hook-card", 738, 112, 16, SHEET, enterTogether(duration, x, y, 1, 16)),
+    text("hook-kicker", "01 / PAPER 2D TIKTOK", 28, PALETTE.accent, enterTogether(duration, x, y - 25, 1, 16)),
+    text("hook-title", headline.value, headline.size, PALETTE.foreground, enterTogether(duration, x, y + 23, 1, 16)),
+  ];
+}
+
+/** Small chapter tabs make the six-shot story feel paced for a vertical feed. */
+function shortFormChapter(
+  label: string,
+  duration: number,
+  layout: Layout,
+  placement: { x?: number; y?: number; width?: number } = {},
+): Element[] {
+  const x = placement.x ?? layout.width / 2;
+  const y = placement.y ?? layout.height * 0.29;
+  const width = placement.width ?? 420;
+  return [
+    rect("chapter-card", width, 58, 14, KRAFT, enterTogether(duration, x, y, 1, 10)),
+    text("chapter-label", label, 28, PALETTE.foreground, enterTogether(duration, x, y, 1, 10)),
+  ];
 }
 
 function joint(id: string, keyframes: Keyframe[], children: Element[]): Element {
@@ -347,6 +394,7 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
   const [first, second, third, fourth, fifth, sixth] = beatDurations(duration);
   const layout = layoutFor(aspect);
   const unit = layout.unit;
+  const shortForm = aspect === "9:16" && isShortFormRequest(prompt);
   // Convert the stage-space clearance to rig-local units before puppetRig applies unit scale.
   // The extra reach accounts for the articulated shins and feet at the top of the arc.
   const jumpHeight = (layout.rigBase - (layout.wall.y - layout.wall.height / 2)) / unit + 190;
@@ -366,6 +414,7 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
         armSwing: (progress) => 6 * Math.sin(progress * Math.PI * 2),
         headTilt: (progress) => 4 * Math.sin(progress * Math.PI * 2),
       }),
+      ...(shortForm ? shortFormHook(first, layout, title) : []),
     ], "b1"),
   };
 
@@ -392,6 +441,7 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
         layout.thought.y - 10 * unit * progress,
         clamp((progress - 0.25) * 5),
       ))),
+      ...(shortForm ? shortFormChapter("02 / THE IDEA", second, layout) : []),
     ], "b2"),
   };
 
@@ -422,6 +472,7 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
         headTilt: (progress) => 3 * Math.sin(progress * Math.PI * 2),
         tailSwing: (progress) => 12 * Math.sin(progress * Math.PI * 4),
       }),
+      ...(shortForm ? shortFormChapter("03 / KEEP MOVING", third, layout) : []),
     ], "b3"),
   };
 
@@ -433,7 +484,14 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
     camera: camera(aspect, fourth, { x: 0.5, y: 0.5625, scale: 1.16 }, { x: 0.562, y: 0.5375, scale: 1.26 }),
     elements: prefixIds([
       ...scenery(fourth, layout, 18),
-      puppetRig(fourth, layout, -20, {
+      puppetRig(fourth, layout, -20, shortForm ? {
+        sway: (progress) => -10 * progress - 14 * Math.sin(Math.PI * progress),
+        // Short-form obstacle shot: a visible wind-up before the cut to the leap.
+        bob: (progress) => 18 * Math.sin(Math.PI * clamp(progress / 0.32)),
+        lean: (progress) => -4 * progress - 7 * Math.sin(Math.PI * progress),
+        armSwing: (progress) => 10 * progress + 22 * Math.sin(Math.PI * progress),
+        headTilt: (progress) => -8 * progress - 5 * Math.sin(Math.PI * progress),
+      } : {
         sway: (progress) => -10 * progress,
         bob: (progress) => Math.sin(progress * Math.PI * 2) * 3,
         lean: (progress) => -4 * progress,
@@ -448,7 +506,35 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
         1,
         0.55 + 0.45 * clamp(progress * 1.6),
       ), "ease-out")),
+      ...(shortForm ? shortFormChapter("04 / THE OBSTACLE", fourth, layout) : []),
     ], "b4"),
+  };
+
+  // The feed cut holds a brief crouch, then snaps into the arc; the original shot keeps its timing.
+  const leapMotion: RigMotion = shortForm ? (() => {
+    const phase = (progress: number) => clamp((progress - 0.16) / 0.74);
+    const anticipation = (progress: number) => progress < 0.16 ? Math.sin((Math.PI * progress) / 0.16) : 0;
+    return {
+      travel: (progress) => -170 + 340 * phase(progress),
+      jump: (progress) => -jumpHeight * Math.sin(Math.PI * phase(progress)),
+      bob: (progress) => 20 * anticipation(progress),
+      armSwing: (progress) => 26 * anticipation(progress) - 70 * Math.sin(Math.PI * phase(progress)),
+      legSwing: (progress) => 34 * Math.sin(Math.PI * phase(progress)),
+      kneeSwing: (progress, side) => {
+        const direction = side === "left" ? 1 : -1;
+        return direction * (30 * anticipation(progress) + 42 * Math.sin(Math.PI * phase(progress)));
+      },
+      lean: (progress) => -9 * anticipation(progress) + 6 * Math.sin(Math.PI * phase(progress)),
+      headTilt: (progress) => 7 * anticipation(progress) - 4 * Math.sin(Math.PI * phase(progress)),
+      tailSwing: (progress) => 10 * anticipation(progress) + 16 * Math.sin(Math.PI * phase(progress)),
+    };
+  })() : {
+    travel: (progress) => -170 + 340 * clamp((progress - 0.08) / 0.8),
+    // Clear the sheet: the arc has to lift the feet above the wall's top edge, not just bounce.
+    jump: (progress) => -jumpHeight * Math.sin(Math.PI * clamp((progress - 0.08) / 0.8)),
+    armSwing: (progress) => -70 * Math.sin(Math.PI * clamp((progress - 0.08) / 0.8)),
+    legSwing: (progress) => 34 * Math.sin(Math.PI * clamp((progress - 0.08) / 0.8)),
+    lean: (progress) => 6 * Math.sin(Math.PI * clamp((progress - 0.08) / 0.8)),
   };
 
   const leap = {
@@ -459,14 +545,7 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
     camera: camera(aspect, fifth, { x: 0.522, y: 0.5375, scale: 1.3 }, { x: 0.478, y: 0.525, scale: 1.22 }),
     elements: prefixIds([
       ...scenery(fifth, layout, 24),
-      puppetRig(fifth, layout, 0, {
-        travel: (progress) => -170 + 340 * clamp((progress - 0.08) / 0.8),
-        // Clear the sheet: the arc has to lift the feet above the wall's top edge, not just bounce.
-        jump: (progress) => -jumpHeight * Math.sin(Math.PI * clamp((progress - 0.08) / 0.8)),
-        armSwing: (progress) => -70 * Math.sin(Math.PI * clamp((progress - 0.08) / 0.8)),
-        legSwing: (progress) => 34 * Math.sin(Math.PI * clamp((progress - 0.08) / 0.8)),
-        lean: (progress) => 6 * Math.sin(Math.PI * clamp((progress - 0.08) / 0.8)),
-      }),
+      puppetRig(fifth, layout, 0, leapMotion),
       rect("wall-gone", layout.wall.width, layout.wall.height, 20 * unit, KRAFT, timeline(fifth, (progress) => pose(
         layout.wall.x - layout.width * 0.044 * progress,
         layout.wall.y + layout.height * 0.019 * progress,
@@ -482,7 +561,13 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
     camera: camera(aspect, sixth, { x: 0.5, y: 0.5, scale: 1.16 }, { x: 0.5, y: 0.4875, scale: 1.1 }),
     elements: prefixIds([
       ...scenery(sixth, layout, 10),
-      puppetRig(sixth, layout, 0, {
+      puppetRig(sixth, layout, 0, shortForm ? {
+        // A damped landing gives the cut-out weight and secondary follow-through, then resolves.
+        bob: (progress) => 20 * Math.exp(-4 * progress) * Math.sin(progress * Math.PI * 3),
+        armSwing: (progress) => 20 * Math.exp(-3 * progress) * Math.sin(progress * Math.PI * 2),
+        headTilt: (progress) => 9 * Math.exp(-3 * progress) * Math.sin(progress * Math.PI * 2),
+        tailSwing: (progress) => 18 * Math.exp(-2.5 * progress) * Math.sin(progress * Math.PI * 3),
+      } : {
         bob: (progress) => -6 * Math.sin(Math.PI * Math.min(1, progress * 1.6)),
         armSwing: (progress) => 8 * (1 - progress),
         headTilt: (progress) => 5 * (1 - progress),
@@ -497,11 +582,16 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
         layout.card.y - 36 * unit - 6 * unit * progress,
         clamp((progress - 0.3) * 4),
       ))),
-      text("title-tag", "CREVID STUDIO", Math.max(28, 30 * unit), PALETTE.muted, timeline(sixth, (progress) => pose(
+      text("title-tag", shortForm ? "FOLLOW FOR MORE · CREVID" : "CREVID STUDIO", Math.max(28, 30 * unit), PALETTE.muted, timeline(sixth, (progress) => pose(
         layout.card.x,
         layout.card.y + 54 * unit - 6 * unit * progress,
         clamp((progress - 0.45) * 4),
       ))),
+      ...(shortForm ? shortFormChapter("06 / YOUR TURN", sixth, layout, {
+        x: layout.width * 0.29,
+        y: layout.height * 0.19,
+        width: 340,
+      }) : []),
     ], "b6"),
   };
 
@@ -509,7 +599,9 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
     version: 1,
     format: "puppet",
     title,
-    summary: `A six-shot paper-puppet short for “${title}”: a jointed cut-out figure, paper scenery, and pan-and-zoom camera work.`,
+    summary: shortForm
+      ? `A vertical paper-2D TikTok short for “${title}”: hook, anticipated jointed action, chapter tabs, and a follow CTA.`
+      : `A six-shot paper-puppet short for “${title}”: a jointed cut-out figure, paper scenery, and pan-and-zoom camera work.`,
     duration,
     aspectRatio: aspect,
     captions: true,
@@ -526,5 +618,9 @@ export function createPuppetReply(scene: Scene): string {
     0,
   );
   const shape = scene.aspectRatio === "9:16" ? "vertical" : "landscape";
+  const shortForm = scene.beats[0].elements.some((element) => element.id === "b1-hook-title");
+  if (shortForm) {
+    return `The built-in paper-2D TikTok demo staged “${scene.title}” as a ${scene.duration.toFixed(1)}s vertical short: ${scene.beats.length} shots, ${parts} paper parts, a camera-safe hook, chapter tabs, anticipation, landing follow-through, and all six quality gates passed.`;
+  }
   return `The built-in puppet demo staged “${scene.title}” as a ${scene.duration.toFixed(1)}s ${shape} cut-out short: ${scene.beats.length} shots, ${parts} paper parts, jointed limbs, and all six quality gates passed.`;
 }

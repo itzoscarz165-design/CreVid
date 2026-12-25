@@ -30,6 +30,11 @@ export function isPaperRequest(prompt: string): boolean {
   return /\bpaper|papercut|paper[\s-]cut|stop[\s-]?motion|collage|cut[\s-]?out|tiktok|reels?\b|short[\s-]?form|shorts\b|vertical|9:16|portrait|upright/i.test(prompt);
 }
 
+/** Explicit short-form requests get a hook, chapter labels, and a follow CTA in vertical demos. */
+export function isShortFormRequest(prompt: string): boolean {
+  return /\btiktok\b|\breels?\b|\bshorts\b|\bshort[\s-]?form\b/i.test(prompt);
+}
+
 /** A wider stage is only used when the prompt actually asks for one. */
 export function wantsLandscape(prompt: string): boolean {
   return /\blandscape\b|\bwide[s]?\b|16:9|\bcinematic\b/i.test(prompt);

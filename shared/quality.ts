@@ -1,6 +1,6 @@
 import { cameraViewport, formatRules, sceneFormat } from "./format.ts";
 import type { FormatRules } from "./format.ts";
-import { boundsOverlap, elementBounds, flattenElements, pathLocalBounds } from "./motion.ts";
+import { boundsOverlap, elementBounds, flattenElements, pathLocalBounds, sampleTransform } from "./motion.ts";
 import type { Bounds, SampledElement } from "./motion.ts";
 import type { Beat, Element, Keyframe, QualityCheck, QualityReport, Scene } from "./scene.ts";
 import { safeFrame, stageDimensions } from "./stage.ts";
@@ -184,6 +184,32 @@ function reviewCamera(scene: Scene, beat: Beat, rules: FormatRules, issues: stri
   }
 }
 
+/** Copy and its short-form cards must remain inside the zoomed view, not just the outer safe frame. */
+function cameraTextIssues(scene: Scene, beat: Beat): string[] {
+  if (!beat.camera) return [];
+  const frames = beat.camera;
+  // Include element keys as well as camera keys so a brief caption peak cannot slip between samples.
+  const times = new Set<number>(sampledTimes(beat));
+  for (let index = 0; index < frames.length; index += 1) {
+    const frame = frames[index];
+    const next = frames[index + 1];
+    if (!next) continue;
+    const span = Math.max(1, Math.ceil((next.at - frame.at) * 4));
+    for (let step = 1; step < span; step += 1) times.add(frame.at + ((next.at - frame.at) * step) / span);
+  }
+  for (const time of [...times].filter((time) => time >= 0 && time <= beat.duration).sort((a, b) => a - b)) {
+    const frame = sampleTransform(frames, time);
+    const view = cameraViewport(scene.aspectRatio, frame.x, frame.y, frame.scale);
+    for (const leaf of flattenElements(beat.elements, time)) {
+      const overlayCard = /(?:hook-(?:card|shadow)|chapter-card)$/.test(leaf.element.id);
+      if ((leaf.element.type !== "text" && !overlayCard) || leaf.transform.opacity < 0.08) continue;
+      const bounds = elementBounds(leaf.element, leaf.transform, time);
+      if (!contains(view, bounds)) return [`${leaf.element.id} leaves the camera frame in ${beat.id}`];
+    }
+  }
+  return [];
+}
+
 /** Every joint must stay closed: its paint has to reach the pivot it rotates around. */
 function jointGaps(beat: Beat): string[] {
   const issues: string[] = [];
@@ -216,6 +242,7 @@ function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
 
   for (const beat of scene.beats) {
     reviewCamera(scene, beat, rules, issues);
+    issues.push(...cameraTextIssues(scene, beat));
     if (rules.maxDepth > 0) issues.push(...jointGaps(beat));
     const times = sampledTimes(beat);
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createDemoReply, createDemoScene } from "../shared/demo.ts";
 import { formatRules, sceneFormat } from "../shared/format.ts";
-import { elementBounds, flattenElements } from "../shared/motion.ts";
+import { elementBounds, flattenElements, sampleTransform } from "../shared/motion.ts";
 import { createPuppetScene } from "../shared/puppet.ts";
 import { reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
@@ -18,6 +18,7 @@ const PUPPET_PROMPTS = [
   "Animate a cut-out character short about a paper bird",
   "Make a puppet short about a tiny robot",
   "Make a jointed puppet video about a paper whale",
+  "Create a TikTok paper puppet about a fox",
 ];
 
 const leafCount = (element: Element): number =>
@@ -71,6 +72,95 @@ test("puppet runtime honors the request and clamps to the 24–48 second demo ra
       assert.ok(beat.duration >= 2.4 && beat.duration <= rules.maxBeatDuration, `${prompt}: beat ${beat.id} is ${beat.duration}s`);
     }
   }
+});
+
+test("explicit TikTok puppet prompts add a hook, chapter tabs, and a follow CTA", () => {
+  const scene = createDemoScene("Create a 36-second vertical paper puppet TikTok about a fox crossing a wall");
+  assert.equal(scene.format, "puppet");
+  assert.equal(scene.aspectRatio, "9:16");
+  assert.ok(scene.beats[0].elements.some((element) => element.id === "b1-hook-card"));
+  assert.ok(scene.beats[0].elements.some((element) => element.id === "b1-hook-title"));
+  for (const index of [1, 2, 3, 5]) {
+    assert.ok(scene.beats[index].elements.some((element) => element.id.endsWith("chapter-label")), `beat ${index} needs a chapter tab`);
+  }
+  const tag = scene.beats[5].elements.find((element) => element.id === "b6-title-tag");
+  assert.ok(tag?.type === "text");
+  assert.match(tag.text, /FOLLOW FOR MORE/);
+  assert.equal(reviewScene(scene).status, "passed", JSON.stringify(reviewScene(scene).checks));
+  const reply = createDemoReply(scene);
+  assert.match(reply, /paper-2D TikTok/);
+  assert.match(reply, /camera-safe hook/);
+  assert.ok(reply.length <= 400, `reply is ${reply.length} characters`);
+
+  const ordinary = createDemoScene("Create a 36-second vertical paper puppet about a fox crossing a wall");
+  assert.equal(ordinary.beats[0].elements.some((element) => element.id === "b1-hook-title"), false);
+  for (const wording of ["TikTok", "Reels", "Shorts", "short-form"]) {
+    const variant = createPuppetScene(`Make a paper puppet for ${wording} about a fox`, "9:16");
+    assert.ok(variant.beats[0].elements.some((element) => element.id === "b1-hook-title"), wording);
+  }
+  const wide = createPuppetScene("Make a landscape paper puppet TikTok about a fox", "16:9");
+  assert.equal(wide.beats[0].elements.some((element) => element.id === "b1-hook-title"), false);
+});
+
+test("short-form hooks stay readable for long subjects and inside their render budget", () => {
+  const scene = createDemoScene("Make a TikTok paper puppet about an extraordinarily long lighthouse keeper story");
+  const hook = scene.beats[0].elements.find((element) => element.id === "b1-hook-title");
+  assert.ok(hook?.type === "text");
+  assert.ok(hook.text.length <= 48);
+  assert.ok(hook.fontSize >= 28);
+  const rules = formatRules("puppet");
+  for (const beat of scene.beats) {
+    const leaves = beat.elements.reduce((sum, element) => sum + leafCount(element), 0);
+    const keys = beat.elements.reduce((sum, element) => sum + keyCount(element), 0) + (beat.camera?.length ?? 0);
+    assert.ok(leaves <= rules.maxElements, `${beat.id} has ${leaves} leaves`);
+    assert.ok(keys <= rules.maxKeyframes, `${beat.id} has ${keys} keys including camera`);
+  }
+  assert.equal(reviewScene(scene).status, "passed", JSON.stringify(reviewScene(scene).checks));
+});
+
+test("copy and short-form cards outside the zoomed camera view fail composition", () => {
+  const scene = createDemoScene("Create a 36-second vertical paper puppet TikTok about a fox crossing a wall");
+  const label = scene.beats[1].elements.find((element) => element.id === "b2-chapter-label");
+  assert.ok(label);
+  label.keyframes = label.keyframes.map((frame) => ({ ...frame, y: 90 }));
+  const composition = reviewScene(scene).checks.find((check) => check.id === "composition");
+  assert.equal(composition?.status, "fail");
+  assert.match(composition?.detail ?? "", /leaves the camera frame/);
+
+  const cardScene = createDemoScene("Create a 36-second vertical paper puppet TikTok about a fox crossing a wall");
+  const card = cardScene.beats[1].elements.find((element) => element.id === "b2-chapter-card");
+  assert.ok(card);
+  card.keyframes = card.keyframes.map((frame) => ({ ...frame, x: 280 }));
+  const cardComposition = reviewScene(cardScene).checks.find((check) => check.id === "composition");
+  assert.equal(cardComposition?.status, "fail");
+  assert.match(cardComposition?.detail ?? "", /b2-chapter-card leaves the camera frame/);
+});
+
+test("short-form motion adds anticipation and a damped landing without changing ordinary keys", () => {
+  const ordinary = createPuppetScene("Create a 36-second vertical paper puppet about a fox crossing a wall", "9:16");
+  const tiktok = createPuppetScene("Create a 36-second vertical paper puppet TikTok about a fox crossing a wall", "9:16");
+  const landscape = createPuppetScene("Create a 36-second landscape paper puppet TikTok about a fox crossing a wall", "16:9");
+  const wide = createPuppetScene("Create a 36-second landscape paper puppet about a fox crossing a wall", "16:9");
+  assert.deepEqual(landscape.beats[4].elements, wide.beats[4].elements, "TikTok wording must not alter landscape motion");
+  assert.deepEqual(landscape.beats[5].elements, wide.beats[5].elements, "TikTok wording must not alter landscape landing");
+
+  const ordinaryLeap = findGroup(ordinary, 4, "b5-puppet");
+  const tiktokLeap = findGroup(tiktok, 4, "b5-puppet");
+  assert.deepEqual(ordinaryLeap.keyframes, createPuppetScene("Make a 36-second paper puppet about a fox", "9:16").beats[4].elements.find((element) => element.id === "b5-puppet")?.keyframes);
+  const crouchTime = tiktok.beats[4].duration * 0.08;
+  const ordinaryY = sampleTransform(ordinaryLeap.keyframes, crouchTime).y;
+  const crouchY = sampleTransform(tiktokLeap.keyframes, crouchTime).y;
+  assert.ok(crouchY > ordinaryY + 5, `expected a crouch, got ${crouchY} vs ${ordinaryY}`);
+  const arcTime = tiktok.beats[4].duration * 0.5;
+  assert.ok(sampleTransform(tiktokLeap.keyframes, arcTime).y < ordinaryY - 100, "the crouch must resolve into a full leap");
+
+  const landing = findGroup(tiktok, 5, "b6-puppet");
+  const restY = sampleTransform(landing.keyframes, tiktok.beats[5].duration).y;
+  const samples = Array.from({ length: 25 }, (_, index) => sampleTransform(landing.keyframes, (tiktok.beats[5].duration * index) / 24).y - restY);
+  assert.ok(Math.max(...samples) > 2, "landing needs a compression");
+  assert.ok(Math.min(...samples) < -2, "landing needs a rebound");
+  assert.ok(Math.abs(samples.at(-1)!) < 0.001, "landing must resolve at rest");
+  assert.equal(reviewScene(tiktok).status, "passed", JSON.stringify(reviewScene(tiktok).checks));
 });
 
 test("the rig is built from nested joints with local part offsets", () => {

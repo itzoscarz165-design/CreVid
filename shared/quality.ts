@@ -117,6 +117,19 @@ function sampledTimes(beat: Beat): number[] {
   ])).filter((time) => time >= 0 && time <= beat.duration).sort((a, b) => a - b);
 }
 
+/** Sample transitions as well as keys so brief copy collisions and contrast changes are visible. */
+function textReviewTimes(beat: Beat): number[] {
+  const keys = sampledTimes(beat);
+  const times = new Set<number>(keys);
+  for (let index = 0; index < keys.length - 1; index += 1) {
+    const from = keys[index];
+    const to = keys[index + 1];
+    const span = Math.max(1, Math.ceil((to - from) * 4));
+    for (let step = 1; step < span; step += 1) times.add(from + ((to - from) * step) / span);
+  }
+  return [...times].sort((a, b) => a - b);
+}
+
 function reviewTimeline(scene: Scene, rules: FormatRules): QualityCheck {
   const issues: string[] = [];
   const total = scene.beats.reduce((sum, beat) => sum + beat.duration, 0);
@@ -188,16 +201,7 @@ function reviewCamera(scene: Scene, beat: Beat, rules: FormatRules, issues: stri
 function cameraTextIssues(scene: Scene, beat: Beat): string[] {
   if (!beat.camera) return [];
   const frames = beat.camera;
-  // Include element keys as well as camera keys so a brief caption peak cannot slip between samples.
-  const times = new Set<number>(sampledTimes(beat));
-  for (let index = 0; index < frames.length; index += 1) {
-    const frame = frames[index];
-    const next = frames[index + 1];
-    if (!next) continue;
-    const span = Math.max(1, Math.ceil((next.at - frame.at) * 4));
-    for (let step = 1; step < span; step += 1) times.add(frame.at + ((next.at - frame.at) * step) / span);
-  }
-  for (const time of [...times].filter((time) => time >= 0 && time <= beat.duration).sort((a, b) => a - b)) {
+  for (const time of textReviewTimes(beat)) {
     const frame = sampleTransform(frames, time);
     const view = cameraViewport(scene.aspectRatio, frame.x, frame.y, frame.scale);
     for (const leaf of flattenElements(beat.elements, time)) {
@@ -263,23 +267,27 @@ function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
       }
     }
 
-    const midpoint = flattenElements(beat.elements, beat.duration / 2);
-    const textBounds = new Map<string, Bounds>();
-    for (const leaf of midpoint) {
-      if (leaf.element.type === "text" && leaf.transform.opacity >= 0.08) {
-        textBounds.set(leaf.element.id, elementBounds(leaf.element, leaf.transform));
+    for (const time of textReviewTimes(beat)) {
+      const leaves = flattenElements(beat.elements, time);
+      const textBounds = new Map<string, Bounds>();
+      for (const leaf of leaves) {
+        if (leaf.element.type === "text" && leaf.transform.opacity >= 0.08) {
+          textBounds.set(leaf.element.id, elementBounds(leaf.element, leaf.transform));
+        }
       }
-    }
-    const textIds = [...textBounds.keys()];
-    for (let first = 0; first < textIds.length; first += 1) {
-      for (let second = first + 1; second < textIds.length; second += 1) {
-        const a = textBounds.get(textIds[first]);
-        const b = textBounds.get(textIds[second]);
-        if (a && b && boundsOverlap(a, b) > 0.18) issues.push(`${textIds[first]} overlaps ${textIds[second]}`);
+      const textIds = [...textBounds.keys()];
+      for (let first = 0; first < textIds.length; first += 1) {
+        for (let second = first + 1; second < textIds.length; second += 1) {
+          const a = textBounds.get(textIds[first]);
+          const b = textBounds.get(textIds[second]);
+          if (a && b && boundsOverlap(a, b) > 0.18) {
+            issues.push(`${textIds[first]} overlaps ${textIds[second]} in ${beat.id} at ${time.toFixed(2)}s`);
+          }
+        }
       }
     }
 
-    for (const time of times) {
+    for (const time of textReviewTimes(beat)) {
       const leaves = flattenElements(beat.elements, time);
       for (let textIndex = 0; textIndex < leaves.length; textIndex += 1) {
         const textLeaf = leaves[textIndex];
@@ -340,20 +348,29 @@ function reviewMotion(scene: Scene): QualityCheck {
 function reviewLegibility(scene: Scene): QualityCheck {
   const issues: string[] = [];
   const sizes: number[] = [];
+  const checkedText = new Set<string>();
+  const contrastFailures = new Set<string>();
 
   for (const beat of scene.beats) {
-    const leaves = flattenElements(beat.elements, beat.duration / 2);
-    for (let index = 0; index < leaves.length; index += 1) {
-      const leaf = leaves[index];
-      if (leaf.element.type !== "text") continue;
-      const text = leaf.element;
-      if (leaf.transform.opacity < 0.08) continue;
-      sizes.push(text.fontSize);
-      if (text.fontSize < 28) issues.push(`${text.id} is below 28px`);
-      if (text.text.length > 48) issues.push(`${text.id} has too much copy`);
-      const backdrop = textBackdrop(scene, leaves, index);
-      const contrast = contrastRatio(text.fill, backdrop);
-      if (contrast < 4.5) issues.push(`${text.id} contrast is ${contrast.toFixed(1)}:1`);
+    for (const time of textReviewTimes(beat)) {
+      const leaves = flattenElements(beat.elements, time);
+      for (let index = 0; index < leaves.length; index += 1) {
+        const leaf = leaves[index];
+        if (leaf.element.type !== "text" || leaf.transform.opacity < 0.08) continue;
+        const text = leaf.element;
+        if (!checkedText.has(text.id)) {
+          checkedText.add(text.id);
+          sizes.push(text.fontSize);
+          if (text.fontSize < 28) issues.push(`${text.id} is below 28px`);
+          if (text.text.length > 48) issues.push(`${text.id} has too much copy`);
+        }
+        const backdrop = textBackdrop(scene, leaves, index);
+        const contrast = contrastRatio(text.fill, backdrop);
+        if (contrast < 4.5 && !contrastFailures.has(text.id)) {
+          contrastFailures.add(text.id);
+          issues.push(`${text.id} contrast is ${contrast.toFixed(1)}:1 in ${beat.id} at ${time.toFixed(2)}s`);
+        }
+      }
     }
   }
   const minimum = sizes.length ? Math.min(...sizes) : 28;

@@ -77,6 +77,19 @@ export function sceneFormat(scene: { format?: SceneFormat }): SceneFormat {
   return scene.format ?? "spot";
 }
 
+/** Player timecode remains correct for the full 90-second puppet format, not just short spots. */
+export function formatTimecode(seconds: number): string {
+  const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const minutes = Math.floor(total / 60);
+  const remainder = total % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+}
+
+/** Zero-based beat indexes become two-digit labels, including beats 10–12. */
+export function formatBeatNumber(index: number): string {
+  return String(Math.max(0, Math.floor(index)) + 1).padStart(2, "0");
+}
+
 /** Paper-cut shorts are vertical by design; every other format may use either stage. */
 export function defaultAspectRatio(format: SceneFormat): AspectRatio {
   return format === "paper" ? "9:16" : "16:9";

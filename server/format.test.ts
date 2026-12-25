@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createDemoScene } from "../shared/demo.ts";
-import { cameraViewport, defaultAspectRatio, formatRules, sceneFormat } from "../shared/format.ts";
+import { cameraViewport, defaultAspectRatio, formatBeatNumber, formatRules, formatTimecode, sceneFormat } from "../shared/format.ts";
 import { composeTransforms, elementBounds, flattenElements, sampleTransform } from "../shared/motion.ts";
 import { reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
@@ -44,6 +44,19 @@ test("each format carries its own runtime, beat, and render budget", () => {
   assert.equal(sceneFormat({ format: "puppet" }), "puppet");
   assert.equal(defaultAspectRatio("paper"), "9:16");
   assert.equal(defaultAspectRatio("puppet"), "16:9");
+});
+
+test("player timecodes cover long-form runtimes and beat-sized labels", () => {
+  assert.equal(formatTimecode(0), "00:00");
+  assert.equal(formatTimecode(59.99), "00:59");
+  assert.equal(formatTimecode(60), "01:00");
+  assert.equal(formatTimecode(72.6), "01:12");
+  assert.equal(formatTimecode(90), "01:30");
+  assert.equal(formatTimecode(3661), "61:01");
+  assert.equal(formatTimecode(Number.NaN), "00:00");
+  assert.equal(formatBeatNumber(0), "01");
+  assert.equal(formatBeatNumber(9), "10");
+  assert.equal(formatBeatNumber(11), "12");
 });
 
 test("camera viewports stay inside the stage when zoomed in", () => {

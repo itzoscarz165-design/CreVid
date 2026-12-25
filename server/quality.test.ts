@@ -3,7 +3,7 @@ import test from "node:test";
 import { createDemoScene, titleFromPrompt } from "../shared/demo.ts";
 import { reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
-import type { Scene } from "../shared/scene.ts";
+import type { Element, Scene } from "../shared/scene.ts";
 
 const copy = (scene: Scene): Scene => structuredClone(scene);
 
@@ -132,6 +132,53 @@ test("quality control measures contrast against the surface beneath text", () =>
   assert.ok(card?.type === "rect");
   if (card?.type === "rect") card.fill = scene.palette.accent;
   assert.equal(checkStatus(scene, "legibility"), "fail");
+});
+
+test("quality control catches text collisions between midpoint samples", () => {
+  const scene = copy(createDemoScene("A product launch"));
+  const beat = scene.beats[0];
+  const duration = beat.duration;
+  const title = beat.elements.find((element) => element.id === "opening-title");
+  const kicker = beat.elements.find((element) => element.id === "opening-kicker");
+  assert.ok(title?.type === "text" && kicker?.type === "text");
+  const frames = (quarterY: number, finalY: number) => [
+    { at: 0, x: 800, y: finalY, scale: 1, opacity: 0, rotation: 0, ease: "linear" as const },
+    { at: duration * 0.25, x: 800, y: quarterY, scale: 1, opacity: 1, rotation: 0, ease: "linear" as const },
+    { at: duration * 0.5, x: 800, y: finalY, scale: 1, opacity: 1, rotation: 0, ease: "linear" as const },
+    { at: duration, x: 800, y: finalY, scale: 1, opacity: 1, rotation: 0, ease: "linear" as const },
+  ];
+  title.keyframes = frames(405, 405);
+  kicker.keyframes = frames(405, 240);
+  const composition = reviewScene(scene).checks.find((check) => check.id === "composition");
+  assert.equal(composition?.status, "fail");
+  assert.match(composition?.detail ?? "", /opening-kicker overlaps opening-title/);
+});
+
+test("quality control catches contrast changes during a transition", () => {
+  const scene = copy(createDemoScene("A product launch"));
+  const beat = scene.beats[1];
+  const duration = beat.duration;
+  const panel: Element = {
+    id: "contrast-panel",
+    type: "rect",
+    width: 300,
+    height: 210,
+    radius: 24,
+    fill: scene.palette.accent,
+    keyframes: [
+      { at: 0, x: 800, y: 450, scale: 1, opacity: 0, rotation: 0, ease: "linear" },
+      { at: duration * 0.25, x: 800, y: 450, scale: 1, opacity: 1, rotation: 0, ease: "linear" },
+      { at: duration * 0.5, x: 800, y: 450, scale: 1, opacity: 0, rotation: 0, ease: "linear" },
+      { at: duration, x: 800, y: 450, scale: 1, opacity: 0, rotation: 0, ease: "linear" },
+    ],
+  };
+  const labelIndex = beat.elements.findIndex((element) => element.id === "development-label-2");
+  assert.ok(labelIndex > 0);
+  beat.elements.splice(labelIndex, 0, panel);
+  assert.doesNotThrow(() => sceneSchema.parse(scene));
+  const legibility = reviewScene(scene).checks.find((check) => check.id === "legibility");
+  assert.equal(legibility?.status, "fail");
+  assert.match(legibility?.detail ?? "", /development-label-2 contrast/);
 });
 
 test("quality control enforces the render budget", () => {

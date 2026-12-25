@@ -19,16 +19,23 @@ const PALETTE = {
   muted: "#6E5D48",
 };
 
+const INK = PALETTE.foreground;
 const SHEET = "#FFFDF7";
 const KRAFT = "#EFE0C4";
 const HILL_FAR = "#E3D0AF";
 const HILL_NEAR = "#D3BC95";
 const GROUND = "#DCC9A6";
 const LIMB = "#3A2E24";
+const TORSO_LIGHT = "#C65B3F";
+const PAPER_SHADOW = "#E2D2B4";
+const PAPER_LIGHT = "#F7EFDF";
+const SUN_HALO = "#E7B48D";
 
 const MIN_DURATION = 24;
 const MAX_DURATION = 48;
 const DEFAULT_DURATION = 36;
+/** Eight samples capture the walk's two cycles while staying at the schema's keyframe ceiling. */
+const TIMELINE_KEYS = 8;
 
 interface Pose {
   x: number;
@@ -55,9 +62,8 @@ function timeline(
   fn: (progress: number) => Pose,
   ease: Keyframe["ease"] = "ease-in-out",
 ): Keyframe[] {
-  const times: number[] = [0];
-  for (let time = 1.55; time < duration - 0.2; time += 1.55) times.push(Number(time.toFixed(3)));
-  times.push(Number(duration.toFixed(3)));
+  const times = Array.from({ length: TIMELINE_KEYS }, (_, index) =>
+    Number(((duration * index) / (TIMELINE_KEYS - 1)).toFixed(3)));
   return times.map((time, index) => ({
     at: time,
     ...fn(clamp(time / duration)),
@@ -78,6 +84,20 @@ function rect(id: string, width: number, height: number, radius: number, fill: s
 
 function circle(id: string, radius: number, fill: string, keyframes: Keyframe[]): Element {
   return { id, type: "circle", radius, fill, keyframes };
+}
+
+function path(id: string, d: string, fill: string, stroke: string, strokeWidth: number, keyframes: Keyframe[]): Element {
+  return { id, type: "path", d, fill, stroke, strokeWidth, keyframes };
+}
+
+/** A faceted sheet silhouette reads as cut paper rather than a perfectly round hill. */
+function hill(id: string, radius: number, fill: string, keyframes: Keyframe[], flip = 1): Element {
+  const points = [
+    [-1, 0.85], [-1, 0.1], [-0.55, -0.2], [-0.2, -0.75],
+    [0.15, -0.2], [0.55, -0.65], [1, 0.05], [1, 0.85],
+  ];
+  const d = `${points.map(([x, y], index) => `${index === 0 ? "M" : "L"} ${(x * radius * flip).toFixed(2)} ${(y * radius).toFixed(2)}`).join(" ")} Z`;
+  return path(id, d, fill, fill, 1, keyframes);
 }
 
 function text(id: string, value: string, fontSize: number, fill: string, keyframes: Keyframe[]): Element {
@@ -150,16 +170,21 @@ interface RigMotion {
   jump?: (progress: number) => number;
   lean?: (progress: number) => number;
   armSwing?: (progress: number) => number;
+  /** Relative forearm rotation; the elbow is a child of the shoulder joint. */
+  elbowSwing?: (progress: number, side: "left" | "right") => number;
   legSwing?: (progress: number) => number;
+  /** Relative shin rotation; the knee is a child of the hip joint. */
+  kneeSwing?: (progress: number, side: "left" | "right") => number;
   headTilt?: (progress: number) => number;
+  tailSwing?: (progress: number) => number;
   /** Fade the whole rig in over the first moments of the shot. */
   enter?: boolean;
 }
 
 /**
- * A cut-out figure: hip-rooted body, a head joint, two shoulder joints, and two hip joints.
- * Every limb is a group, so its rotation pivots at the joint rather than at the limb's centre,
- * and every part overlaps its pivot by a few units so a swing never tears a seam open.
+ * A layered cut-out figure with shoulder/elbow and hip/knee chains. Every joint is a group whose
+ * origin is the pivot; overlapping paper at that origin keeps the seam closed while it rotates.
+ * The root also carries real travel, so a walk moves the character through the scenery.
  */
 function puppetRig(duration: number, layout: Layout, offsetX: number, motion: RigMotion): Element {
   const unit = layout.unit;
@@ -169,8 +194,52 @@ function puppetRig(duration: number, layout: Layout, offsetX: number, motion: Ri
   const jump = motion.jump ?? (() => 0);
   const lean = motion.lean ?? (() => 0);
   const armSwing = motion.armSwing ?? (() => 0);
+  const elbowSwing = motion.elbowSwing ?? ((progress: number, side: "left" | "right") =>
+    (side === "left" ? 1 : -1) * -0.28 * armSwing(progress));
   const legSwing = motion.legSwing ?? (() => 0);
+  const kneeSwing = motion.kneeSwing ?? ((progress: number, side: "left" | "right") =>
+    (side === "left" ? 1 : -1) * 0.55 * Math.abs(legSwing(progress)));
   const headTilt = motion.headTilt ?? (() => 0);
+  const tailSwing = motion.tailSwing ?? ((progress: number) => 8 * Math.sin(progress * Math.PI * 2));
+
+  const arm = (side: "left" | "right"): Element => {
+    const sign = side === "left" ? -1 : 1;
+    const swing = side === "left" ? armSwing : (progress: number) => -armSwing(progress);
+    const elbow = (progress: number) => elbowSwing(progress, side);
+    return joint(`arm-${side}`, timeline(duration, (progress) => pose(
+      sign * 78, -180, 1, 1, swing(progress),
+    )), [
+      // The broad upper sheet reaches the shoulder pivot and overlaps the forearm below it.
+      rect(`arm-${side}-paper`, 60, 100, 12, TORSO_LIGHT, hold(duration, pose(sign * 24, 48))),
+      joint(`arm-${side}-forearm`, timeline(duration, (progress) => pose(
+        sign * 24, 98, 1, 1, elbow(progress),
+      )), [
+        rect(`arm-${side}-forearm-paper`, 30, 96, 12, LIMB, hold(duration, pose(0, 44))),
+        circle(`arm-${side}-hand`, 14, SHEET, hold(duration, pose(0, 94))),
+      ]),
+    ]);
+  };
+
+  const leg = (side: "left" | "right"): Element => {
+    const sign = side === "left" ? -1 : 1;
+    const swing = side === "left" ? legSwing : (progress: number) => -legSwing(progress);
+    const knee = (progress: number) => kneeSwing(progress, side);
+    const foot = side === "left"
+      ? "M -18 74 L 18 74 L 30 92 L -22 92 Z"
+      : "M -18 74 L 18 74 L 22 92 L -30 92 Z";
+    return joint(`leg-${side}`, timeline(duration, (progress) => pose(
+      sign * 42, -8, 1, 1, swing(progress),
+    )), [
+      rect(`leg-${side}-paper`, 36, 92, 12, TORSO_LIGHT, hold(duration, pose(0, 40))),
+      circle(`leg-${side}-hip`, 16, LIMB, hold(duration, pose(0, 0))),
+      joint(`leg-${side}-shin`, timeline(duration, (progress) => pose(
+        0, 82, 1, 1, knee(progress),
+      )), [
+        rect(`leg-${side}-shin-paper`, 30, 88, 11, LIMB, hold(duration, pose(0, 40))),
+        path(`leg-${side}-foot`, foot, INK, INK, 1, hold(duration, pose(0, 0))),
+      ]),
+    ]);
+  };
 
   return joint(
     "puppet",
@@ -182,44 +251,53 @@ function puppetRig(duration: number, layout: Layout, offsetX: number, motion: Ri
       lean(progress),
     )),
     [
+      // Tail and legs sit behind the torso, like separately cut sheets layered on a table.
+      path("tail", "M 0 0 L -70 -28 L -104 -4 L -62 20 Z", PAPER_SHADOW, PALETTE.foreground, 2,
+        timeline(duration, (progress) => pose(-58, -88, 1, 1, tailSwing(progress)))),
+      leg("left"),
+      leg("right"),
       rect("torso", 150, 220, 26, PALETTE.accent, hold(duration, pose(0, -100))),
+      rect("torso-patch", 92, 128, 20, TORSO_LIGHT, hold(duration, pose(0, -96))),
+      arm("left"),
+      arm("right"),
       joint("head", timeline(duration, (progress) => pose(0, -250, 1, 1, headTilt(progress)), "ease-in-out"), [
+        path("ear-left", "M -48 -28 L -40 -98 L -8 -52 Z", PAPER_SHADOW, PALETTE.foreground, 2, hold(duration, pose(0, 0))),
+        path("ear-right", "M 48 -28 L 40 -98 L 8 -52 Z", PAPER_SHADOW, PALETTE.foreground, 2, hold(duration, pose(0, 0))),
         circle("head-paper", 60, SHEET, hold(duration, pose(0, 0))),
+        circle("cheek-left", 18, PAPER_LIGHT, hold(duration, pose(-25, 20))),
+        circle("cheek-right", 18, PAPER_LIGHT, hold(duration, pose(25, 20))),
+        circle("muzzle", 25, PAPER_LIGHT, hold(duration, pose(0, 25))),
         circle("eye-left", 7, PALETTE.foreground, hold(duration, pose(-22, -12))),
         circle("eye-right", 7, PALETTE.foreground, hold(duration, pose(22, -12))),
-      ]),
-      joint("arm-left", timeline(duration, (progress) => pose(-78, -180, 1, 1, armSwing(progress))), [
-        rect("arm-left-paper", 110, 28, 14, LIMB, hold(duration, pose(-50, 0))),
-      ]),
-      joint("arm-right", timeline(duration, (progress) => pose(78, -180, 1, 1, -armSwing(progress))), [
-        rect("arm-right-paper", 110, 28, 14, LIMB, hold(duration, pose(50, 0))),
-      ]),
-      joint("leg-left", timeline(duration, (progress) => pose(-42, -8, 1, 1, legSwing(progress))), [
-        rect("leg-left-paper", 36, 150, 16, LIMB, hold(duration, pose(0, 70))),
-      ]),
-      joint("leg-right", timeline(duration, (progress) => pose(42, -8, 1, 1, -legSwing(progress))), [
-        rect("leg-right-paper", 36, 150, 16, LIMB, hold(duration, pose(0, 70))),
+        circle("eye-glint-left", 2.4, PAPER_LIGHT, hold(duration, pose(-24, -14))),
+        circle("eye-glint-right", 2.4, PAPER_LIGHT, hold(duration, pose(20, -14))),
+        circle("nose", 6, PALETTE.foreground, hold(duration, pose(0, 14))),
+        path("smile", "M -14 36 L -7 42 L 0 44 L 7 42 L 14 36", "none", PALETTE.foreground, 2.4, hold(duration, pose(0, 0))),
       ]),
     ],
   );
 }
 
-/** Sun, two hills, and the ground; each drifts at its own rate for parallax without leaving frame. */
+/** Sun, faceted hills, and the ground; each layer drifts at its own rate for paper parallax. */
 function scenery(duration: number, layout: Layout, drift: number): Element[] {
   const unit = layout.unit;
+  const sunX = (progress: number) => layout.sun.x - drift * 0.2 * unit * progress;
+  const sunY = (progress: number) => layout.sun.y + 6 * unit * progress;
   return [
-    circle("sun", layout.sun.radius, PALETTE.accent, timeline(duration, (progress) => pose(
-      layout.sun.x - drift * 0.2 * unit * progress,
-      layout.sun.y + 6 * unit * progress,
+    circle("sun-halo", layout.sun.radius * 1.35, SUN_HALO, timeline(duration, (progress) => pose(
+      sunX(progress), sunY(progress), 0.38,
     ))),
-    circle("hill-far", layout.hillFar.radius, HILL_FAR, timeline(duration, (progress) => pose(
+    circle("sun", layout.sun.radius, PALETTE.accent, timeline(duration, (progress) => pose(
+      sunX(progress), sunY(progress),
+    ))),
+    hill("hill-far", layout.hillFar.radius, HILL_FAR, timeline(duration, (progress) => pose(
       layout.hillFar.x - drift * 0.25 * unit * progress,
       layout.hillFar.y,
     ))),
-    circle("hill-near", layout.hillNear.radius, HILL_NEAR, timeline(duration, (progress) => pose(
+    hill("hill-near", layout.hillNear.radius, HILL_NEAR, timeline(duration, (progress) => pose(
       layout.hillNear.x - drift * 0.4 * unit * progress,
       layout.hillNear.y,
-    ))),
+    )), -1),
     rect("ground", layout.ground.width, layout.ground.height, 22 * unit, GROUND, timeline(duration, (progress) => pose(
       layout.ground.x,
       layout.ground.y + 4 * unit * progress,
@@ -269,8 +347,9 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
   const [first, second, third, fourth, fifth, sixth] = beatDurations(duration);
   const layout = layoutFor(aspect);
   const unit = layout.unit;
-  // Feet clear the wall's top edge by a margin, so the leap reads as a jump over the sheet.
-  const jumpHeight = layout.rigBase - (layout.wall.y - layout.wall.height / 2 - 145 * unit);
+  // Convert the stage-space clearance to rig-local units before puppetRig applies unit scale.
+  // The extra reach accounts for the articulated shins and feet at the top of the arc.
+  const jumpHeight = (layout.rigBase - (layout.wall.y - layout.wall.height / 2)) / unit + 190;
 
   const arrival = {
     id: "arrival",
@@ -325,10 +404,23 @@ export function createPuppetScene(prompt: string, aspect: AspectRatio = "9:16"):
     elements: prefixIds([
       ...scenery(third, layout, 90),
       puppetRig(third, layout, 20, {
+        // The figure travels while the hills drift, rather than merely sliding the background.
+        travel: (progress) => -105 + 210 * progress,
         bob: (progress) => Math.abs(Math.sin(progress * Math.PI * 4)) * -8,
         legSwing: (progress) => 22 * Math.sin(progress * Math.PI * 4),
+        kneeSwing: (progress, side) => {
+          const direction = side === "left" ? 1 : -1;
+          const phase = Math.sin(progress * Math.PI * 4) * direction;
+          return direction * 24 * Math.max(0, phase);
+        },
         armSwing: (progress) => -18 * Math.sin(progress * Math.PI * 4),
+        elbowSwing: (progress, side) => {
+          const direction = side === "left" ? 1 : -1;
+          const phase = Math.sin(progress * Math.PI * 4) * direction;
+          return direction * 16 * Math.max(0, phase);
+        },
         headTilt: (progress) => 3 * Math.sin(progress * Math.PI * 2),
+        tailSwing: (progress) => 12 * Math.sin(progress * Math.PI * 4),
       }),
     ], "b3"),
   };

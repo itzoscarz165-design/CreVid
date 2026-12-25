@@ -49,20 +49,22 @@ Both numbers are deliberate, and neither widens another format's range.
 The character is a group joint (`puppet`) whose children are joints:
 
 ```text
-puppet ── torso (rect)
-       ├─ head ── head-paper (circle), eye-left, eye-right
-       ├─ arm-left ── arm-left-paper
-       ├─ arm-right ── arm-right-paper
-       ├─ leg-left ── leg-left-paper
-       └─ leg-right ── leg-right-paper
+puppet ── tail, torso and torso-patch
+       ├─ leg-left ── upper sheet, hip └─ shin ── lower sheet, foot
+       ├─ leg-right ─ upper sheet, hip └─ shin ── lower sheet, foot
+       ├─ arm-left ── upper sheet └─ forearm ── lower sheet, hand
+       ├─ arm-right ─ upper sheet └─ forearm ── lower sheet, hand
+       └─ head ── ears, head-paper, cheeks, muzzle, eyes, nose and smile
 ```
 
 A joint's `rotation` carries its parts, so a limb swings from the shoulder or hip instead of spinning
-around its own centre. Child `x`/`y` are **joint-local**, with the pivot at `0,0`; that is why the
+around its own centre. The nested forearm and shin joints add elbow and knee bends; in the walk their
+left/right bends alternate. Child `x`/`y` are **joint-local**, with the pivot at `0,0`; that is why the
 schema allows negative coordinates for nested parts while the reviewer still checks the composed
-geometry against the safe frame.
+geometry against the safe frame. The walk also translates the root through the set while the scenery
+moves at separate parallax rates.
 
-Every part overlaps its pivot by a few units, and the composition gate enforces it: for each joint the
+Every joint has overlapping paint at its pivot, and the composition gate enforces it: for each joint the
 reviewer samples the shot, flattens the joint's paint into the joint's own frame, and fails the scene
 with `joint … leaves a gap at its pivot` when nothing reaches `0,0`. A rotating limb without that
 overlap tears a visible seam the moment the shot moves.
@@ -97,9 +99,9 @@ and fails honestly if an image cannot be loaded rather than drawing a silent bla
 
 1. **First light** — the figure fades in over the hills while the camera creeps in.
 2. **One idea** — a slow push-in as a paper thought balloon pops above the head.
-3. **The walk** — legs and arms swing against each other while the scenery drifts at parallax rates.
+3. **The walk** — the whole figure travels while arms and legs swing, elbows and knees alternate, and the scenery drifts at parallax rates.
 4. **The paper wall** — a kraft sheet grows in front of the figure; the camera drifts right.
-5. **The leap** — a full arc that lifts the feet clear of the wall's top edge and travels across it.
+5. **The leap** — a full arc that lifts the articulated feet clear of the wall's top edge and travels across it in either aspect ratio.
 6. **Resolved** — the figure settles and a title card rises with `MAKE IT MOVE` / `CREVID STUDIO`.
 
 Palette: paper stock `#F4EAD8`, ink `#241D16`, terracotta `#A83E26`, muted `#6E5D48`, sheet
@@ -123,11 +125,12 @@ npm run check
 ```
 
 `server/puppet-scene.test.ts` covers format detection, the 24–48 s demo clamp, joint structure and
-local offsets, camera presence and movement, the joint-pivot failure, camera-outside-stage and
-zoom-out failures, sprite acceptance and rejection, the element/keyframe/id budget, the landscape
-stage, the untouched spot and paper formats, and the demo reply copy. `server/format.test.ts`,
-`server/stage.test.ts`, and `server/paper-scene.test.ts` cover the shared format rules and the other
-two formats.
+local offsets, nested elbows/knees, alternating walk bends and root travel, mid-leap foot clearance,
+camera presence and movement, the joint-pivot failure, camera-outside-stage and zoom-out failures,
+sprite acceptance and rejection, the element/keyframe/id budget, the landscape stage, the untouched
+spot and paper formats, and the demo reply copy. `server/format.test.ts`, `server/stage.test.ts`, and
+`server/paper-scene.test.ts` cover the shared format rules and the other two formats.
 
-Frame checks are rendered offline from the scene data with `@resvg/resvg-js` into gitignored
-`.arena/frames/`; there is no browser in the sandbox, so no browser or Playwright claim is made.
+The puppet generator uses eight samples per moving timeline (the schema maximum) so the two walk
+cycles retain their intended amplitude. Browser frame checks and screenshots are kept in gitignored
+`.arena/` artifacts rather than committed as generated assets.

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createDemoReply, createDemoScene } from "../shared/demo.ts";
 import { formatRules, sceneFormat } from "../shared/format.ts";
+import { elementBounds, flattenElements } from "../shared/motion.ts";
 import { createPuppetScene } from "../shared/puppet.ts";
 import { reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
@@ -93,6 +94,71 @@ test("the rig is built from nested joints with local part offsets", () => {
     const arm = findGroup(scene, index, `${headPrefix(beat.id)}arm-left`);
     const part = arm.children[0];
     assert.ok(part.keyframes.every((frame) => frame.x < 0), "the arm part sits left of its pivot");
+  }
+});
+
+test("every shot has nested elbow and knee joints", () => {
+  const scene = copy();
+  for (const [index, beat] of scene.beats.entries()) {
+    const prefix = headPrefix(beat.id);
+    for (const side of ["left", "right"]) {
+      const forearm = findGroup(scene, index, `${prefix}arm-${side}-forearm`);
+      const shin = findGroup(scene, index, `${prefix}leg-${side}-shin`);
+      assert.ok(forearm.keyframes.length >= 2, `${beat.id} needs an elbow timeline`);
+      assert.ok(shin.keyframes.length >= 2, `${beat.id} needs a knee timeline`);
+      assert.ok(forearm.children.some((child) => child.id.endsWith("hand")), `${beat.id} needs a hand`);
+      assert.ok(shin.children.some((child) => child.id.endsWith("foot")), `${beat.id} needs a foot`);
+    }
+  }
+});
+
+test("the walk moves the whole rig and alternates its secondary joints in both aspects", () => {
+  for (const aspect of ["9:16", "16:9"] as const) {
+    const scene = createPuppetScene("Make a 36-second paper puppet about a fox", aspect);
+    const root = findGroup(scene, 2, "b3-puppet");
+    const first = root.keyframes[0];
+    const last = root.keyframes[root.keyframes.length - 1];
+    assert.ok(last.x - first.x > 100, `${aspect} walk should travel horizontally, not only drift scenery`);
+
+    for (const [leftId, rightId] of [
+      ["b3-arm-left-forearm", "b3-arm-right-forearm"],
+      ["b3-leg-left-shin", "b3-leg-right-shin"],
+    ]) {
+      const left = findGroup(scene, 2, leftId);
+      const right = findGroup(scene, 2, rightId);
+      assert.equal(left.keyframes.length, right.keyframes.length, `${aspect} ${leftId} timeline alignment`);
+      const leftRotations = left.keyframes.map((frame) => frame.rotation);
+      const rightRotations = right.keyframes.map((frame) => frame.rotation);
+      assert.ok(Math.max(...leftRotations.map(Math.abs)) > 10, `${aspect} ${leftId} should bend`);
+      assert.ok(Math.max(...rightRotations.map(Math.abs)) > 10, `${aspect} ${rightId} should bend`);
+      left.keyframes.forEach((frame, index) => {
+        assert.equal(frame.at, right.keyframes[index].at, `${aspect} ${leftId} key times`);
+        assert.ok(
+          Math.abs(frame.rotation) < 0.001 || Math.abs(right.keyframes[index].rotation) < 0.001,
+          `${aspect} ${leftId} and ${rightId} should not bend together at ${frame.at}s`,
+        );
+      });
+    }
+  }
+});
+
+test("the articulated feet clear the wall at mid-leap in both aspects", () => {
+  for (const aspect of ["9:16", "16:9"] as const) {
+    const scene = createPuppetScene("Make a 36-second paper puppet about a fox", aspect);
+    const beat = scene.beats[4];
+    for (const progress of [0.5, 0.55]) {
+      const time = beat.duration * progress;
+      const leaves = flattenElements(beat.elements, time);
+      const wall = leaves.find((leaf) => leaf.element.id === "b5-wall-gone");
+      assert.ok(wall, `${aspect} leap needs its wall`);
+      const wallTop = elementBounds(wall.element, wall.transform).top;
+      const feet = leaves.filter((leaf) => leaf.element.id.endsWith("-foot"));
+      assert.equal(feet.length, 2, `${aspect} leap needs two feet`);
+      for (const foot of feet) {
+        const bounds = elementBounds(foot.element, foot.transform);
+        assert.ok(bounds.bottom <= wallTop, `${aspect} ${foot.element.id} is behind the wall at ${progress}`);
+      }
+    }
   }
 });
 

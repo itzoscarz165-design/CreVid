@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { Server } from "node:http";
 import test from "node:test";
 import { createDemoScene } from "../shared/demo.ts";
+import { enhanceMotionPrompt, MAX_PROMPT_LENGTH, PROMPT_DIRECTION_HEADER } from "../shared/prompt.ts";
 import { generateLiveScene, LiveAIError, testProviderConnection } from "./ai.ts";
 import type { ProviderConfig } from "./provider.ts";
 
@@ -83,15 +84,49 @@ test("live AI uses the server key and returns a validated scene", async () => {
   const mock = await mockAI([JSON.stringify({ reply: "Your live scene passed every quality gate.", scene })]);
   configure(mock);
   try {
-    const result = await generateLiveScene("Create a live product launch", []);
+    const result = await generateLiveScene("Create a live product launch", [
+      { role: "user", content: "Make a playful prior product scene" },
+      { role: "assistant", content: "The prior scene is ready." },
+      { role: "user", content: enhanceMotionPrompt("Create an already directed scene") },
+    ]);
     assert.equal(result.scene.title, scene.title);
     assert.equal(result.quality.status, "passed");
     assert.equal(mock.requests.length, 1);
     assert.equal(mock.requests[0].authorization, "Bearer test-server-key");
     assert.equal(mock.requests[0].body.model, "test-model");
     assert.deepEqual(mock.requests[0].body.response_format, { type: "json_object" });
+    const sentMessages = JSON.stringify(mock.requests[0].body.messages);
+    assert.match(sentMessages, /CreVid motion direction/);
+    assert.match(sentMessages, /visible entrance, one clear main action, secondary follow-through/);
+    assert.match(sentMessages, /plan each beat as a tiny shot/);
+    const messages = mock.requests[0].body.messages as { role: string; content: string }[];
+    const priorUser = messages.find((item) => item.content.includes("Make a playful prior product scene"));
+    assert.match(priorUser?.content ?? "", new RegExp(`${PROMPT_DIRECTION_HEADER}:`));
+    const priorAssistant = messages.find((item) => item.content === "The prior scene is ready.");
+    assert.ok(priorAssistant, "assistant history should be preserved");
+    assert.doesNotMatch(priorAssistant.content, new RegExp(PROMPT_DIRECTION_HEADER));
+    const directedHistory = messages.find((item) => item.content.includes("Create an already directed scene"));
+    assert.equal(directedHistory?.content.split(`${PROMPT_DIRECTION_HEADER}:`).length, 2, "history enhancement must be idempotent");
   } finally {
     restoreEnvironment();
+    await closeMock(mock);
+  }
+});
+
+test("live AI does not claim direction was appended to an unchanged near-limit prompt", async () => {
+  const prompt = "x".repeat(MAX_PROMPT_LENGTH);
+  assert.equal(enhanceMotionPrompt(prompt), prompt);
+  const scene = createDemoScene("A full-length prompt");
+  const mock = await mockAI([JSON.stringify({ reply: "Your scene passed every quality gate.", scene })]);
+  try {
+    await generateLiveScene(prompt, [], directConfig(mock));
+    const messages = mock.requests[0].body.messages as { role: string; content: string }[];
+    const current = messages[messages.length - 1];
+    assert.equal(current.role, "user");
+    assert.ok(current.content.endsWith(prompt), "the author's full prompt must be preserved");
+    assert.doesNotMatch(current.content, /appended CreVid motion direction/);
+    assert.match(current.content, /preserve every explicit constraint/);
+  } finally {
     await closeMock(mock);
   }
 });

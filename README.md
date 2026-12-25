@@ -135,7 +135,7 @@ The schema enables owner-only RLS policies and least-privilege authenticated gra
 
 ## What’s inside
 
-- **Motion chat** — typed prompts or one-click creative directions generate a timed scene.
+- **Motion chat** — typed prompts or one-click creative directions generate a timed scene. **Enhance** appends an editable motion brief without sending it; the same shared compiler also directs server-side demo/live generation and earlier user history.
 - **Separate chat workspaces** — horizontal chat tabs preserve each conversation’s messages, scene viewer, and per-chat video export, and keep unsent input while switching tabs; continuing a chat updates that workspace instead of duplicating it.
 - **API Keys overview** — a dedicated sidebar/top-bar destination explains 0/1/+1 key requirements, distinguishes chat/JSON scene keys from speech/TTS narration keys, names provider choices, and links to each optional setup form.
 - **Local provider setup** — provider presets, write-only key storage, connection tests, and disconnect controls.
@@ -159,15 +159,17 @@ A scene only receives a passing score when every gate passes.
 | Gate | What is enforced |
 | --- | --- |
 | **Timeline** | Format-specific runtimes (8–18 spot, 16–30 paper, 20–90 puppet), exact beat-duration math, no keyframe overruns, completed endings. |
-| **Safe composition** | Actual transformed bounds, rotation-aware safe frames, valid path geometry, and text/text plus text/prop collision checks at keys and between them. |
-| **Purposeful motion** | Visible openings, movement in every beat, intentional easing, no excessive dead holds. |
+| **Safe composition** | Actual rendered transforms, rotation-aware safe frames, valid path geometry, and text/text plus text/prop collision checks at keys, between them, and at exact spring extrema. |
+| **Purposeful motion** | Visible openings, movement in every beat, intentional easing, and rendered visible-motion review that detects dead holds even when static keyframes are frequent. |
 | **Legibility** | Minimum type size, concise copy, conservative text-width estimates, and surface-aware contrast of at least 4.5:1 sampled through transitions. |
 | **Narration & captions** | Useful caption copy for every beat and captions enabled. |
 | **Render budget** | Format-specific deterministic vector element, keyframe, path, and joint-depth budgets; no external assets or scripts. |
 
 The **CreVid Motion Standard** is an updated set of rules that refines animation ideas inspired by [Papermorph](https://github.com/DozenTwelve/Papermorph), adapted for CreVid’s deterministic scene format. The scene contract lives in [`shared/scene.ts`](shared/scene.ts), the reviewer in [`shared/quality.ts`](shared/quality.ts), and the live scene prompt in [`server/ai.ts`](server/ai.ts).
 
-Automated review samples transformed frames at keyframes and between them, including transitional text collisions and contrast, and checks the scene structure. Player timecodes and beat labels support the full 90-second/12-beat puppet contract. Automated review does not replace a human director’s final creative review.
+Automated review samples the same eased transforms used by the player and exporter at keyframes, dense transition times, and exact spring overshoot extrema. It checks transitional text collisions, contrast, camera framing, and visible motion rather than relying only on authoring keys. Player timecodes and beat labels support the full 90-second/12-beat puppet contract. Automated review does not replace a human director’s final creative review.
+
+**Prompt Enhance** preserves the author’s original words and appends a concise, reviewable brief covering the creative explanation, format, runtime, entrances, the main action or benefit, follow-through, camera/composition, and the ending takeaway. Clicking **Enhance** only updates the composer—it never auto-generates or duplicates the brief. Prompts are limited to 4,000 characters; when there is no room for the block, the compiler leaves the original prompt untouched instead of truncating it. Live-provider output still requires validation and creative review.
 
 ## Keyboard controls
 

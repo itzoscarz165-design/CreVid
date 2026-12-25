@@ -276,6 +276,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .composer-tags { display: flex; align-items: center; min-width: 0; gap: 6px; }
 .engine-chip { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 4px 6px; color: #b7b7c0; font-size: 7.5px; background: #222228; border: 1px solid #2c2c33; border-radius: 5px; }
 .engine-chip svg { color: var(--accent); }
+.prompt-enhance-button { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 4px 6px; color: #a59a9d; font-size: 8.5px; background: #1d181b; border: 1px solid #3b2d31; border-radius: 5px; transition: color 150ms ease, border-color 150ms ease, background 150ms ease; }
+.prompt-enhance-button svg { color: var(--accent); }
+.prompt-enhance-button:hover:not(:disabled) { color: #f0d9d5; background: #291a1d; border-color: #70413d; }
+.prompt-enhance-button.is-enhanced { color: #9fc7ae; background: #152019; border-color: #2d4938; }
+.prompt-enhance-button.is-enhanced svg { color: #83b99b; }
+.prompt-enhance-button:disabled { cursor: default; opacity: 0.45; }
 .composer-mode { max-width: 110px; overflow: hidden; color: #5f5f69; font-size: 7.5px; text-overflow: ellipsis; white-space: nowrap; }
 .composer-actions { display: flex; flex: none; align-items: center; gap: 8px; }
 .character-count { color: #555560; font-size: 7.5px; }
@@ -835,6 +841,15 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
   .provider-actions { flex-direction: column; }
   .provider-actions > button { width: 100%; }
   .toast { bottom: 12px; font-size: 9px; }
+}
+
+@media (max-width: 600px) {
+  .composer-tags .composer-mode { display: none; }
+}
+
+@media (max-width: 360px) {
+  .composer-tags .engine-chip { display: none; }
+  .character-count { display: none; }
 }
 
 @media (max-height: 760px) and (min-width: 901px) {

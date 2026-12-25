@@ -59,8 +59,10 @@ export function sampleTransform(frames: Keyframe[], time: number): Transform {
   return {
     x: mix("x"),
     y: mix("y"),
-    scale: mix("scale"),
-    opacity: mix("opacity"),
+    // Spring may overshoot a destination. Keep renderable channels inside the schema's bounds
+    // while leaving position and rotation free to carry intentional follow-through.
+    scale: clamp(mix("scale"), 0.05, 3),
+    opacity: clamp(mix("opacity")),
     rotation: mix("rotation"),
   };
 }

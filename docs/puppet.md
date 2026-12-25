@@ -88,9 +88,10 @@ translate(width / 2, height / 2) · scale(camera.scale) · translate(-camera.x, 
 ```
 
 `reviewCamera` rejects a zoom below 1 and any view that leaves the stage — at keyframes **and**
-between them, since a pan can slide out of frame mid-move even when both keys are legal. The composition
-gate also samples text against the zoomed camera viewport, not just the outer stage safe frame; this
-keeps TikTok hooks, chapter tabs, and CTAs visible during pushes and pans. The demo authors its keys as
+between them, using the same eased camera sampler as the player and exporter. Exact spring extrema are
+also reviewed, since a pan can slide out of frame mid-move even when both keys are legal. The composition
+gate samples text against the zoomed camera viewport, not just the outer stage safe frame; this keeps
+TikTok hooks, chapter tabs, and CTAs visible during pushes and pans. The demo authors its keys as
 fractions of the stage and clamps them, so the same shot works on 9:16 and 16:9.
 
 ## Sprites

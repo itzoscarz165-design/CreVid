@@ -63,14 +63,51 @@ test("quality control rejects a blank opening", () => {
   assert.equal(checkStatus(scene, "motion"), "fail");
 });
 
-test("quality control rejects dead holds", () => {
+test("quality control rejects visible dead holds even when static keyframes are frequent", () => {
   const scene = copy(createDemoScene("A product launch"));
   for (const beat of scene.beats) {
     for (const element of beat.elements) {
-      element.keyframes = [element.keyframes[0], element.keyframes[element.keyframes.length - 1]];
+      const first = element.keyframes[0];
+      const settled = element.keyframes[element.keyframes.length - 1];
+      const times = [0, 0.5];
+      for (let time = 1.5; time < beat.duration; time += 1) times.push(time);
+      times.push(beat.duration);
+      element.keyframes = times.map((at, index) => ({
+        ...(index === 0 ? first : settled),
+        at,
+        ease: index === 1 ? "ease-out" : "linear",
+      }));
     }
   }
-  assert.equal(checkStatus(scene, "motion"), "fail");
+  const motion = reviewScene(scene).checks.find((check) => check.id === "motion");
+  assert.equal(motion?.status, "fail");
+  assert.match(motion?.detail ?? "", /visible dead hold/);
+});
+
+test("quality control ignores camera channels that the renderer does not consume", () => {
+  const scene = copy(createDemoScene("Create a 36-second landscape paper puppet about a fox crossing a wall"));
+  for (const beat of scene.beats) {
+    assert.ok(beat.camera?.length, "puppet fixture must have a camera");
+    const freeze = (element: Element): void => {
+      const settled = element.keyframes[element.keyframes.length - 1];
+      element.keyframes = [
+        { ...settled, at: 0, ease: "linear" },
+        { ...settled, at: beat.duration, ease: "linear" },
+      ];
+      if (element.type === "group") element.children.forEach(freeze);
+    };
+    beat.elements.forEach(freeze);
+    const camera = beat.camera[beat.camera.length - 1];
+    beat.camera = [
+      { ...camera, at: 0, opacity: 0, rotation: 0, ease: "linear" },
+      { ...camera, at: beat.duration, opacity: 1, rotation: 45, ease: "ease-in-out" },
+    ];
+  }
+  assert.doesNotThrow(() => sceneSchema.parse(scene));
+  const motion = reviewScene(scene).checks.find((check) => check.id === "motion");
+  assert.equal(motion?.status, "fail");
+  assert.match(motion?.detail ?? "", /completely static/);
+  assert.match(motion?.detail ?? "", /visible dead hold/);
 });
 
 test("quality control rejects low-contrast typography", () => {
@@ -114,6 +151,36 @@ test("quality control includes rotation in safe-frame bounds", () => {
     tile.keyframes = tile.keyframes.map((frame) => ({ ...frame, x: 56, y: 48, rotation: 45, opacity: 1 }));
   }
   assert.equal(checkStatus(scene, "composition"), "fail");
+});
+
+test("quality control catches spring overshoot between otherwise safe keyframes", () => {
+  const scene = copy(createDemoScene("A product launch"));
+  const beat = scene.beats[0];
+  const template = beat.elements.find((element) => element.type === "rect");
+  assert.ok(template?.type === "rect");
+  const moving = structuredClone(template);
+  moving.id = "spring-overshoot";
+  moving.width = 100;
+  moving.height = 100;
+  moving.keyframes = [
+    { at: 0, x: 1400, y: 405, scale: 1, opacity: 1, rotation: 0, ease: "linear" },
+    { at: 0.1, x: 1400, y: 405, scale: 1, opacity: 1, rotation: 0, ease: "linear" },
+    { at: 0.2, x: 1490, y: 405, scale: 1, opacity: 1, rotation: 0, ease: "spring" },
+    { at: beat.duration, x: 1490, y: 405, scale: 1, opacity: 1, rotation: 0, ease: "linear" },
+  ];
+  const witness = structuredClone(template);
+  witness.id = "static-witness";
+  witness.width = 100;
+  witness.height = 100;
+  witness.keyframes = [
+    { at: 0, x: 800, y: 405, scale: 1, opacity: 1, rotation: 0, ease: "linear" },
+    { at: beat.duration, x: 800, y: 405, scale: 1, opacity: 1, rotation: 0, ease: "linear" },
+  ];
+  beat.elements = [moving, witness];
+  assert.doesNotThrow(() => sceneSchema.parse(scene));
+  const composition = reviewScene(scene).checks.find((check) => check.id === "composition");
+  assert.equal(composition?.status, "fail");
+  assert.match(composition?.detail ?? "", /spring-overshoot leaves the safe frame/);
 });
 
 test("quality control rejects props crossing text", () => {

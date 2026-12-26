@@ -17,14 +17,22 @@ import {
 import { useState } from "react";
 import type { FormEvent } from "react";
 import {
+  AI_PROVIDER_DOCS_CHECKED,
+  DEFAULT_PROVIDER_ID,
   getProviderPreset,
   isLoopbackBaseURL,
   normalizeBaseURL,
+  PROVIDER_COST_LABELS,
   PROVIDER_PRESETS,
 } from "../../shared/providers.ts";
 import type {
+  ProviderApiStyle,
   ProviderAuthStyle,
+  ProviderCost,
   ProviderDraft,
+  ProviderReasoningEffort,
+  ProviderResponseFormat,
+  ProviderTemperatureMode,
   ProviderTokenField,
 } from "../../shared/providers.ts";
 import type { CloudUser } from "../../shared/cloud.ts";
@@ -44,14 +52,25 @@ interface ConnectionModalProps {
 type BusyAction = "test" | "save" | "save-test" | "disconnect" | null;
 type FormStatus = { type: "success" | "error"; text: string } | null;
 
+const PROVIDER_GROUPS: { label: string; costs: ProviderCost[] }[] = [
+  { label: "Local & free-tier options", costs: ["local", "free"] },
+  { label: "Trials & freemium credits", costs: ["freemium"] },
+  { label: "Paid / usage-based APIs", costs: ["paid"] },
+  { label: "Custom gateways", costs: ["varies"] },
+];
+
 export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, onOpenNarration, notify }: ConnectionModalProps) {
-  const initialPreset = getProviderPreset(config.provider || "openai");
-  const [provider, setProvider] = useState(config.provider || "openai");
+  const initialPreset = getProviderPreset(config.provider || DEFAULT_PROVIDER_ID);
+  const [provider, setProvider] = useState(config.provider || DEFAULT_PROVIDER_ID);
   const [baseURL, setBaseURL] = useState(config.baseURL || initialPreset.baseURL);
   const [model, setModel] = useState(config.model || initialPreset.model);
   const [apiKey, setApiKey] = useState("");
-  const [authStyle, setAuthStyle] = useState<ProviderAuthStyle>(config.authStyle);
-  const [tokenField, setTokenField] = useState<ProviderTokenField>(config.tokenField);
+  const [apiStyle, setApiStyle] = useState<ProviderApiStyle>(config.apiStyle || initialPreset.apiStyle);
+  const [authStyle, setAuthStyle] = useState<ProviderAuthStyle>(config.authStyle || initialPreset.authStyle);
+  const [tokenField, setTokenField] = useState<ProviderTokenField>(config.tokenField || initialPreset.tokenField);
+  const [responseFormat, setResponseFormat] = useState<ProviderResponseFormat>(config.responseFormat || initialPreset.responseFormat);
+  const [temperatureMode, setTemperatureMode] = useState<ProviderTemperatureMode>(config.temperatureMode || initialPreset.temperatureMode);
+  const [reasoningEffort, setReasoningEffort] = useState<ProviderReasoningEffort>(config.reasoningEffort || initialPreset.reasoningEffort);
   const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState<BusyAction>(null);
   const [status, setStatus] = useState<FormStatus>(null);
@@ -64,6 +83,7 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
   const destinationChanged = config.mode === "live" && config.keySource === "local" && (
     config.provider !== provider
     || config.baseURL !== normalizeBaseURL(baseURL)
+    || config.apiStyle !== apiStyle
     || config.authStyle !== authStyle
   );
   const keyNeeded = keyRequired && (!config.keyConfigured || destinationChanged);
@@ -73,8 +93,12 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
     setProvider(id);
     setBaseURL(next.baseURL);
     setModel(next.model);
+    setApiStyle(next.apiStyle);
     setAuthStyle(next.authStyle);
     setTokenField(next.tokenField);
+    setResponseFormat(next.responseFormat);
+    setTemperatureMode(next.temperatureMode);
+    setReasoningEffort(next.reasoningEffort);
     setApiKey("");
     setStatus(null);
     setConfirmDisconnect(false);
@@ -86,8 +110,12 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
       baseURL: normalizeBaseURL(baseURL),
       model: model.trim(),
       apiKey: apiKey.trim(),
+      apiStyle,
       authStyle,
       tokenField,
+      responseFormat,
+      temperatureMode,
+      reasoningEffort,
     };
   }
 
@@ -144,7 +172,7 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
       const saved = await request<PublicConfig>("/api/provider", "PUT");
       onConfigChange(saved);
       setApiKey("");
-      setStatus({ type: "success", text: "Connected and saved on this computer. Live generation is ready." });
+      setStatus({ type: "success", text: "Connected and saved on this computer. The JSON test passed; try a scene to verify generation and quality." });
       notify("AI provider connected and saved");
     } catch (error) {
       errorStatus(error);
@@ -190,7 +218,7 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
       <CredentialChecklist config={config} cloudUser={cloudUser} />
       <div className="provider-purpose-note">
         <Sparkles size={16} />
-        <div><strong>For scenes: use a chat/text key, not a TTS-only key</strong><p>The key must have access to the selected text model with Chat Completions and JSON output. Check model access in the provider dashboard; <strong>Save & test</strong> checks the connection and JSON response, then try a scene. Tests may incur a charge.</p></div>
+        <div><strong>For scenes: use a chat/text key, not a TTS-only key</strong><p>The key must have access to the selected text model and its chat API with JSON output. CreVid supports OpenAI-shaped Chat Completions and native Gemini GenerateContent. Check model access in the provider dashboard; <strong>Save & test</strong> checks the connection and JSON response, then try a scene. Tests may consume free quota or incur a charge.</p></div>
       </div>
 
       {config.setupError && <div className="provider-status error" role="alert"><CircleAlert size={16} /><span>{config.setupError}</span></div>}
@@ -200,19 +228,32 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
 
       <form onSubmit={(event) => { void saveAndTest(event); }} className="provider-form" data-busy={busy ? "true" : "false"}>
         <label className="provider-field" htmlFor="provider-preset">
-          <span>Scene provider · chat/text model with JSON output</span>
+          <span>Scene provider · local and free options first</span>
           <select id="provider-preset" data-autofocus value={provider} onChange={(event) => selectProvider(event.target.value)} disabled={environmentManaged || Boolean(busy)}>
-            {PROVIDER_PRESETS.map((item) => <option value={item.id} key={item.id}>{item.name}{item.status ? ` · ${item.status}` : ""}</option>)}
+            {PROVIDER_GROUPS.map((group) => (
+              <optgroup label={group.label} key={group.label}>
+                {PROVIDER_PRESETS.filter((item) => group.costs.includes(item.cost)).map((item) => (
+                  <option value={item.id} key={item.id}>{item.name} · {PROVIDER_COST_LABELS[item.cost]}{item.status ? ` · ${item.status}` : ""}</option>
+                ))}
+              </optgroup>
+            ))}
           </select>
         </label>
 
         <div className="provider-preset-note">
-          <p>{preset.note}</p>
+          <span className={`provider-cost-badge ${preset.cost}`}>{PROVIDER_COST_LABELS[preset.cost]}</span>
+          <p className="provider-cost-note">{preset.costNote}</p>
+          <p className="provider-preset-description">{preset.note}</p>
+          <p className="provider-wire-summary">
+            {apiStyle === "gemini-generate" ? "Native GenerateContent" : "OpenAI Chat Completions"} · {responseFormat === "json_object" ? "JSON enforcement on" : "prompt-only JSON"} · {temperatureMode === "omit" ? "temperature omitted" : "temperature sent"}{apiStyle === "openai-chat" ? ` · reasoning: ${reasoningEffort}` : ""}
+          </p>
           <div>
             <a href={preset.docsURL} target="_blank" rel="noreferrer noopener">Compatibility docs <ExternalLink size={12} /></a>
+            {preset.pricingURL && <a href={preset.pricingURL} target="_blank" rel="noreferrer noopener">Plan & limits <ExternalLink size={12} /></a>}
             {preset.keyURL && <a href={preset.keyURL} target="_blank" rel="noreferrer noopener">Get a key <ExternalLink size={12} /></a>}
           </div>
         </div>
+        <div className="provider-test-note provider-plan-note"><Info size={14} /><p><strong>Plan labels are not guarantees.</strong> They summarize linked provider documentation checked {AI_PROVIDER_DOCS_CHECKED}. Account eligibility, verification, model access, quotas, and prices can change; review your dashboard before testing.</p></div>
 
         <label className="provider-field" htmlFor="provider-base-url">
           <span>Base URL</span>
@@ -226,13 +267,14 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
             required
             spellCheck={false}
           />
-          <small>Include /v1 when required. Do not include /chat/completions. Remote URLs require HTTPS.</small>
+          <small>{apiStyle === "gemini-generate" ? "Use the API root, such as /v1beta—not a /models/...:generateContent URL." : "Include /v1 when required. Do not include /chat/completions."} Remote URLs require HTTPS.</small>
         </label>
 
         <label className="provider-field" htmlFor="provider-model">
           <span>Model</span>
           <input
             id="provider-model"
+            list="provider-model-suggestions"
             value={model}
             onChange={(event) => { setModel(event.target.value); setStatus(null); }}
             placeholder={preset.modelPlaceholder}
@@ -240,8 +282,11 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
             required
             spellCheck={false}
           />
-          <small>Use the exact model ID available to your key. JSON support and parameters vary by model.</small>
+          <small>Use the exact model ID available to your key. Suggestions are starting points, not a promise of access, JSON support, or free quota.</small>
         </label>
+        <datalist id="provider-model-suggestions">
+          {(preset.modelSuggestions || []).map((suggestion) => <option value={suggestion} key={suggestion} />)}
+        </datalist>
 
         <label className="provider-field" htmlFor="provider-api-key">
           <span>API key {localServer ? "· optional for a local server" : ""}</span>
@@ -264,24 +309,63 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
               {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
           </span>
-          <small>{destinationChanged ? "Enter the key again because the provider or destination changed." : config.keyConfigured ? "Leave blank to keep the saved key, or enter a new one to replace it." : "Never paste a key into chat or commit it to Git."}</small>
+          <small>{destinationChanged ? "Enter the key again because the provider, API style, authentication, or destination changed." : config.keyConfigured ? "Leave blank to keep the saved key, or enter a new one to replace it." : "Never paste a key into chat or commit it to Git."}</small>
         </label>
 
         {provider === "custom" && (
           <fieldset className="provider-advanced" disabled={environmentManaged || Boolean(busy)}>
-            <legend>Custom compatibility</legend>
+            <legend>Custom wire compatibility</legend>
+            <label htmlFor="provider-api-style">API shape
+              <select id="provider-api-style" value={apiStyle} onChange={(event) => {
+                const next = event.target.value as ProviderApiStyle;
+                setApiStyle(next);
+                if (next === "gemini-generate") setReasoningEffort("default");
+                setStatus(null);
+              }}>
+                <option value="openai-chat">OpenAI Chat Completions</option>
+                <option value="gemini-generate">Native Gemini GenerateContent</option>
+              </select>
+            </label>
             <label htmlFor="provider-auth-style">Authentication
               <select id="provider-auth-style" value={authStyle} onChange={(event) => setAuthStyle(event.target.value as ProviderAuthStyle)}>
                 <option value="bearer">Authorization: Bearer</option>
                 <option value="api-key">api-key header</option>
+                <option value="x-goog-api-key">x-goog-api-key header</option>
               </select>
             </label>
-            <label htmlFor="provider-token-field">Token limit field
-              <select id="provider-token-field" value={tokenField} onChange={(event) => setTokenField(event.target.value as ProviderTokenField)}>
-                <option value="max_tokens">max_tokens</option>
-                <option value="max_completion_tokens">max_completion_tokens</option>
+            <label htmlFor="provider-response-format">JSON output
+              <select id="provider-response-format" value={responseFormat} onChange={(event) => setResponseFormat(event.target.value as ProviderResponseFormat)}>
+                <option value="json_object">{apiStyle === "gemini-generate" ? "application/json response MIME type" : "response_format: json_object"}</option>
+                <option value="prompt-only">Prompt only · omit enforcement field</option>
               </select>
             </label>
+            <label htmlFor="provider-temperature-mode">Temperature
+              <select id="provider-temperature-mode" value={temperatureMode} onChange={(event) => setTemperatureMode(event.target.value as ProviderTemperatureMode)}>
+                <option value="default">Send CreVid’s temperature</option>
+                <option value="omit">Omit · use provider default</option>
+              </select>
+            </label>
+            {apiStyle === "openai-chat" ? (
+              <>
+                <label htmlFor="provider-token-field">Token limit field
+                  <select id="provider-token-field" value={tokenField} onChange={(event) => setTokenField(event.target.value as ProviderTokenField)}>
+                    <option value="max_tokens">max_tokens</option>
+                    <option value="max_completion_tokens">max_completion_tokens</option>
+                  </select>
+                </label>
+                <label htmlFor="provider-reasoning-effort">Reasoning effort
+                  <select id="provider-reasoning-effort" value={reasoningEffort} onChange={(event) => setReasoningEffort(event.target.value as ProviderReasoningEffort)}>
+                    <option value="default">Provider default · omit field</option>
+                    <option value="none">none</option>
+                    <option value="low">low</option>
+                    <option value="medium">medium</option>
+                    <option value="high">high</option>
+                  </select>
+                </label>
+              </>
+            ) : (
+              <p className="provider-advanced-note">Native Gemini uses <code>maxOutputTokens</code>. OpenAI’s token-field and <code>reasoning_effort</code> fields are not sent; reasoning stays at Provider default.</p>
+            )}
           </fieldset>
         )}
 
@@ -292,7 +376,7 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
           </div>
         )}
 
-        <div className="provider-test-note"><Info size={14} /><p><strong>Save & test</strong> sends one small JSON request; your provider may charge for it. <strong>Save without testing</strong> makes no provider request.</p></div>
+        <div className="provider-test-note"><Info size={14} /><p><strong>Save & test</strong> sends one small JSON request; it can consume free quota or incur a charge. A passed test does not prove a complex scene will pass quality. <strong>Save without testing</strong> makes no provider request.</p></div>
 
         {!environmentManaged && (
           <div className="provider-actions">
@@ -331,7 +415,7 @@ export function ConnectionModal({ config, cloudUser, onClose, onConfigChange, on
       <div className="narration-setup-card"><span><Mic2 size={18} /></span><div><strong>Optional AI narration</strong><p>{config.narration.configured ? `${config.narration.providerName} is connected with a separate key.` : "Add a separate text-to-speech key for narrated MP4 or WebM export. Silent export needs no key."}</p></div><button type="button" className="secondary-modal-button" onClick={onOpenNarration} disabled={Boolean(busy)}>{config.narration.configured ? "Manage narration" : "Set up narration"}</button></div>
 
       <div className="security-note"><ShieldCheck size={16} /><p>The key is sent only to CreVid’s backend and your chosen provider. Saved keys stay on the server machine with owner-only file permissions where supported. The API never returns the key, and CreVid never writes it to browser storage. Use this form only on a trusted local URL.</p></div>
-      <p className="provider-native-note">Native Anthropic Messages API is not directly compatible. For Claude models, choose OpenRouter or an OpenAI-compatible gateway.</p>
+      <p className="provider-native-note">Native Gemini GenerateContent is supported. Native Anthropic Messages API is not directly compatible; for Claude models, choose OpenRouter or an OpenAI-compatible gateway. Scene and narration credentials remain separate.</p>
     </Modal>
   );
 }

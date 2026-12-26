@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { createDemoScene } from "../shared/demo.ts";
-import { NARRATION_PRESETS } from "../shared/narration.ts";
+import { DEFAULT_NARRATION_PROVIDER_ID, EMPTY_NARRATION_CONFIG, getNarrationPreset, NARRATION_PRESETS } from "../shared/narration.ts";
 import { generateNarration, synthesizeNarrationClip } from "./narration.ts";
 import {
   deleteNarrationProviderConfig,
@@ -76,6 +76,57 @@ test("narration presets have unique IDs and safe documentation URLs", () => {
   }
 });
 
+test("narration presets prioritize verified free options and label paid or variable plans", () => {
+  const rank: Record<string, number> = { local: 0, free: 1, freemium: 2, paid: 3, varies: 4 };
+  const costs = NARRATION_PRESETS.map((preset) => preset.cost);
+  assert.deepEqual(costs, [...costs].sort((a, b) => rank[a] - rank[b]));
+  assert.equal(NARRATION_PRESETS[0].id, DEFAULT_NARRATION_PROVIDER_ID);
+  assert.equal(NARRATION_PRESETS[NARRATION_PRESETS.length - 1].id, "custom");
+  const gemini = getNarrationPreset(DEFAULT_NARRATION_PROVIDER_ID);
+  assert.equal(gemini.model, "gemini-3.8-flash-lite-tts");
+  assert.equal(gemini.apiStyle, "gemini-interactions");
+  assert.equal(gemini.cost, "free");
+  assert.equal(gemini.status, undefined, "Interactions is GA; v1beta is the required endpoint version");
+  assert.match(gemini.costNote, /free-of-charge input and output/);
+  assert.equal(getNarrationPreset("groq").responseFormat, "wav");
+  assert.equal(getNarrationPreset("groq").cost, "paid");
+  assert.equal(getNarrationPreset("elevenlabs").cost, "paid");
+  assert.match(getNarrationPreset("elevenlabs").costNote, /not included in free plans/);
+  for (const preset of NARRATION_PRESETS) {
+    assert.ok(preset.costNote.length > 20, `${preset.id} needs an explicit plan caveat`);
+    if (preset.pricingURL) assert.ok(preset.pricingURL.startsWith("https://"));
+  }
+});
+
+test("the unconfigured public narration defaults match the free-first preset", () => {
+  const preset = getNarrationPreset(DEFAULT_NARRATION_PROVIDER_ID);
+  const publicSettings = getPublicNarrationSettings();
+  assert.equal(publicSettings.configured, false);
+  assert.equal(publicSettings.apiStyle, preset.apiStyle);
+  assert.equal(publicSettings.authStyle, preset.authStyle);
+  assert.equal(publicSettings.responseFormat, preset.responseFormat);
+  assert.equal(EMPTY_NARRATION_CONFIG.apiStyle, "gemini-interactions");
+  assert.equal(EMPTY_NARRATION_CONFIG.authStyle, "x-goog-api-key");
+});
+
+test("current narration presets reject unsupported audio formats before saving", () => {
+  assert.throws(
+    () => saveNarrationProviderConfig(draft({
+      provider: "groq",
+      baseURL: "https://api.groq.com/openai/v1",
+      model: "canopylabs/orpheus-v1-english",
+      voice: "troy",
+      responseFormat: "mp3",
+    })),
+    /WAV only/,
+  );
+  assert.throws(
+    () => saveNarrationProviderConfig(draft({ apiStyle: "gemini-interactions", responseFormat: "mp3" })),
+    /Choose WAV for Gemini Interactions narration/,
+  );
+  assert.equal(getNarrationProviderConfig(), null, "rejected formats must not leave a saved credential");
+});
+
 test("narration keys are separate, write-only, and owner-only on disk", () => {
   const saved = saveNarrationProviderConfig(draft());
   assert.equal(saved.apiKey, "narration-secret");
@@ -134,15 +185,28 @@ test("Gemini Interactions uses the current speech shape without storing the prom
   globalThis.fetch = async (input, init) => {
     requestURL = String(input);
     requestInit = init;
-    return Response.json({ steps: [{ type: "model_output", content: [{ type: "audio", mime_type: "audio/wav", data: Buffer.from([82, 73, 70, 70]).toString("base64") }] }] });
+    return Response.json({ steps: [{ type: "model_output", content: [{ type: "audio", mime_type: "audio/wav", data: Buffer.from([82, 73, 70, 70, 4, 0, 0, 0, 87, 65, 86, 69]).toString("base64") }] }] });
   };
-  await synthesizeNarrationClip(config({ apiStyle: "gemini-interactions", authStyle: "x-goog-api-key", baseURL: "https://generativelanguage.googleapis.com/v1beta" }), "Current Gemini narration.");
+  const clip = await synthesizeNarrationClip(config({ apiStyle: "gemini-interactions", authStyle: "x-goog-api-key", baseURL: "https://generativelanguage.googleapis.com/v1beta" }), "Current Gemini narration.");
   assert.equal(requestURL, "https://generativelanguage.googleapis.com/v1beta/interactions");
   assert.equal((requestInit?.headers as Record<string, string>)["x-goog-api-key"], "narration-secret");
   const body = JSON.parse(String(requestInit?.body));
   assert.equal(body.store, false);
   assert.deepEqual(body.generation_config.speech_config, [{ voice: "voice-id" }]);
   assert.equal(body.response_format.mime_type, "audio/wav");
+  assert.equal(body.stream, false, "unary requests return complete WAV rather than raw streaming PCM");
+  assert.equal(clip.mimeType, "audio/wav");
+  assert.equal(Buffer.from(clip.data, "base64").subarray(0, 4).toString(), "RIFF", "current WAV must not be wrapped a second time");
+});
+
+test("Gemini Interactions rejects malformed WAV instead of reporting a false connection success", async () => {
+  globalThis.fetch = async () => Response.json({
+    steps: [{ type: "model_output", content: [{ type: "audio", mime_type: "audio/wav", data: Buffer.from([1, 0, 2, 0]).toString("base64") }] }],
+  });
+  await assert.rejects(
+    synthesizeNarrationClip(config({ apiStyle: "gemini-interactions", authStyle: "x-goog-api-key" }), "Invalid audio."),
+    /not a complete RIFF\/WAVE file/,
+  );
 });
 
 test("legacy Gemini raw PCM is wrapped as mono WAV with its declared sample rate", async () => {

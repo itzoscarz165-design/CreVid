@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ProviderCost } from "./providers.ts";
 
 export type NarrationApiStyle = "openai-speech" | "gemini-interactions" | "gemini-generate" | "elevenlabs";
 export type NarrationAuthStyle = "bearer" | "api-key" | "xi-api-key" | "x-goog-api-key";
@@ -11,13 +12,17 @@ export interface NarrationPreset {
   baseURLPlaceholder: string;
   model: string;
   modelPlaceholder: string;
+  modelSuggestions?: string[];
   voice: string;
   voicePlaceholder: string;
   docsURL: string;
   keyURL: string;
+  pricingURL?: string;
   apiStyle: NarrationApiStyle;
   authStyle: NarrationAuthStyle;
   responseFormat: NarrationResponseFormat;
+  cost: ProviderCost;
+  costNote: string;
   note: string;
   status?: "beta" | "preview" | "legacy";
 }
@@ -73,7 +78,50 @@ export const narrationResponseSchema = z.object({
   model: z.string().min(1).max(200),
 }).strict();
 
+export const DEFAULT_NARRATION_PROVIDER_ID = "gemini";
+
+// Verified free-tier options come first. Custom remains last because it is the safe
+// fallback for an unknown saved ID. A free label never guarantees account access.
 export const NARRATION_PRESETS: NarrationPreset[] = [
+  {
+    id: "gemini",
+    name: "Gemini Interactions TTS",
+    baseURL: "https://generativelanguage.googleapis.com/v1beta",
+    baseURLPlaceholder: "https://generativelanguage.googleapis.com/v1beta",
+    model: "gemini-3.8-flash-lite-tts",
+    modelPlaceholder: "Gemini TTS model available to your key",
+    modelSuggestions: ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"],
+    voice: "Kore",
+    voicePlaceholder: "Prebuilt or custom voice ID",
+    docsURL: "https://ai.google.dev/gemini-api/docs/speech-generation",
+    keyURL: "https://aistudio.google.com/apikey",
+    pricingURL: "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash-lite-tts",
+    apiStyle: "gemini-interactions",
+    authStyle: "x-goog-api-key",
+    responseFormat: "wav",
+    cost: "free",
+    costNote: "The gemini-3.8-flash-lite-tts model card lists free-of-charge input and output. Free-tier eligibility, quotas, verification, and model access vary; paid prices change on 1 January 2027.",
+    note: "Uses the Generally Available Interactions API on the v1beta endpoint required by Gemini 3.8 TTS. store=false avoids server-side interaction storage; unary requests return WAV. Edit the model for gemini-3.8-flash-tts or another available voice model.",
+  },
+  {
+    id: "groq",
+    name: "Groq Text to Speech",
+    baseURL: "https://api.groq.com/openai/v1",
+    baseURLPlaceholder: "https://api.groq.com/openai/v1",
+    model: "canopylabs/orpheus-v1-english",
+    modelPlaceholder: "Model available in GroqCloud",
+    voice: "troy",
+    voicePlaceholder: "Voice available to the selected model",
+    docsURL: "https://console.groq.com/docs/text-to-speech/orpheus",
+    keyURL: "https://console.groq.com/keys",
+    pricingURL: "https://console.groq.com/docs/text-to-speech/orpheus#pricing",
+    apiStyle: "openai-speech",
+    authStyle: "bearer",
+    responseFormat: "wav",
+    cost: "paid",
+    costNote: "The official Orpheus page lists $22 per 1 million characters for English. No standing free TTS quota was verified; check your account before testing.",
+    note: "Uses Groq’s /openai/v1/audio/speech endpoint. Current Orpheus models accept WAV only and up to 200 input characters per request. Edit the model and voice for other currently available Groq TTS voices.",
+  },
   {
     id: "openai",
     name: "OpenAI Speech",
@@ -85,61 +133,14 @@ export const NARRATION_PRESETS: NarrationPreset[] = [
     voicePlaceholder: "Voice available to the selected model",
     docsURL: "https://platform.openai.com/docs/guides/text-to-speech",
     keyURL: "https://platform.openai.com/api-keys",
+    pricingURL: "https://openai.com/api/pricing/",
     apiStyle: "openai-speech",
     authStyle: "bearer",
     responseFormat: "wav",
+    cost: "paid",
+    costNote: "Usage-based API pricing applies. CreVid does not promise free narration on this provider.",
     note: "Uses /audio/speech. OpenAI has announced these Speech API models for shutdown on 6 January 2027; verify a currently supported model before relying on this preset.",
     status: "legacy",
-  },
-  {
-    id: "groq",
-    name: "Groq Text to Speech",
-    baseURL: "https://api.groq.com/openai/v1",
-    baseURLPlaceholder: "https://api.groq.com/openai/v1",
-    model: "canopylabs/orpheus-v1-english",
-    modelPlaceholder: "Model available in GroqCloud",
-    voice: "troy",
-    voicePlaceholder: "Voice available to the selected model",
-    docsURL: "https://console.groq.com/docs/text-to-speech",
-    keyURL: "https://console.groq.com/keys",
-    apiStyle: "openai-speech",
-    authStyle: "bearer",
-    responseFormat: "wav",
-    note: "Uses Groq’s /openai/v1/audio/speech endpoint. Edit the model and voice for other currently available Groq TTS voices.",
-  },
-  {
-    id: "gemini",
-    name: "Gemini Interactions TTS",
-    baseURL: "https://generativelanguage.googleapis.com/v1beta",
-    baseURLPlaceholder: "https://generativelanguage.googleapis.com/v1beta",
-    model: "gemini-3.8-flash-tts",
-    modelPlaceholder: "Gemini TTS model",
-    voice: "Kore",
-    voicePlaceholder: "Prebuilt or custom voice ID",
-    docsURL: "https://ai.google.dev/gemini-api/docs/speech-generation",
-    keyURL: "https://aistudio.google.com/apikey",
-    apiStyle: "gemini-interactions",
-    authStyle: "x-goog-api-key",
-    responseFormat: "wav",
-    note: "Uses the current v1beta Interactions API with store=false and returns WAV audio. This beta API can change; model and voice availability depend on your key.",
-    status: "beta",
-  },
-  {
-    id: "gemini-generate",
-    name: "Gemini GenerateContent TTS",
-    baseURL: "https://generativelanguage.googleapis.com/v1beta",
-    baseURLPlaceholder: "https://generativelanguage.googleapis.com/v1beta",
-    model: "gemini-2.5-flash-preview-tts",
-    modelPlaceholder: "GenerateContent-compatible TTS model",
-    voice: "Kore",
-    voicePlaceholder: "Prebuilt voice name",
-    docsURL: "https://ai.google.dev/gemini-api/docs/speech-generation",
-    keyURL: "https://aistudio.google.com/apikey",
-    apiStyle: "gemini-generate",
-    authStyle: "x-goog-api-key",
-    responseFormat: "wav",
-    note: "Compatibility option for older GenerateContent TTS models. Raw 24 kHz PCM responses are wrapped as WAV; use Gemini Interactions for current models.",
-    status: "preview",
   },
   {
     id: "elevenlabs",
@@ -152,10 +153,33 @@ export const NARRATION_PRESETS: NarrationPreset[] = [
     voicePlaceholder: "Voice ID from /v1/voices",
     docsURL: "https://elevenlabs.io/docs/api-reference/text-to-speech/convert",
     keyURL: "https://elevenlabs.io/app/settings/api-keys",
+    pricingURL: "https://elevenlabs.io/docs/help-center/technical/how-much-does-it-cost-to-use-the-api",
     apiStyle: "elevenlabs",
     authStyle: "xi-api-key",
     responseFormat: "mp3",
-    note: "Uses /text-to-speech/{voice_id} with xi-api-key. The voice is an ID, not a display name. Format availability depends on your plan.",
+    cost: "paid",
+    costNote: "ElevenLabs says API key usage is included in paid plans and not included in free plans; API requests deduct account credits.",
+    note: "Uses /text-to-speech/{voice_id} with xi-api-key. The voice is an ID, not a display name. Format availability and commercial usage rights depend on your plan.",
+  },
+  {
+    id: "gemini-generate",
+    name: "Gemini GenerateContent TTS",
+    baseURL: "https://generativelanguage.googleapis.com/v1beta",
+    baseURLPlaceholder: "https://generativelanguage.googleapis.com/v1beta",
+    model: "gemini-2.5-flash-preview-tts",
+    modelPlaceholder: "GenerateContent-compatible TTS model",
+    voice: "Kore",
+    voicePlaceholder: "Prebuilt voice name",
+    docsURL: "https://ai.google.dev/gemini-api/docs/speech-generation",
+    keyURL: "https://aistudio.google.com/apikey",
+    pricingURL: "https://ai.google.dev/gemini-api/docs/billing",
+    apiStyle: "gemini-generate",
+    authStyle: "x-goog-api-key",
+    responseFormat: "wav",
+    cost: "varies",
+    costNote: "This older preview-model compatibility path has no verified standing free quota in this guide. Prefer current Gemini Interactions Flash-Lite and check your account.",
+    note: "Legacy GenerateContent compatibility for older preview TTS models. Headerless raw PCM is wrapped as WAV while RIFF responses stay untouched; use Gemini Interactions for current models.",
+    status: "legacy",
   },
   {
     id: "custom",
@@ -171,7 +195,9 @@ export const NARRATION_PRESETS: NarrationPreset[] = [
     apiStyle: "openai-speech",
     authStyle: "bearer",
     responseFormat: "wav",
-    note: "Choose the wire format and authentication header explicitly. CreVid does not assume that a Chat Completions key or endpoint also supports narration.",
+    cost: "varies",
+    costNote: "Cost depends on the gateway. A keyless loopback server can use free local software with hardware/electricity costs; hosted gateways can have free quotas, trials, or paid usage.",
+    note: "Choose the wire format and authentication header explicitly. CreVid does not assume that a Chat Completions key or endpoint also supports narration. Local loopback gateways may leave the key blank.",
   },
 ];
 
@@ -183,6 +209,8 @@ export function normalizeNarrationBaseURL(value: string): string {
   return value.trim().replace(/\/+$/, "");
 }
 
+const defaultNarrationPreset = getNarrationPreset(DEFAULT_NARRATION_PROVIDER_ID);
+
 export const EMPTY_NARRATION_CONFIG: NarrationPublicConfig = {
   configured: false,
   provider: null,
@@ -190,9 +218,9 @@ export const EMPTY_NARRATION_CONFIG: NarrationPublicConfig = {
   baseURL: null,
   model: null,
   voice: null,
-  apiStyle: "openai-speech",
-  authStyle: "bearer",
-  responseFormat: "wav",
+  apiStyle: defaultNarrationPreset.apiStyle,
+  authStyle: defaultNarrationPreset.authStyle,
+  responseFormat: defaultNarrationPreset.responseFormat,
   keySource: null,
   keyConfigured: false,
   keyRequired: true,

@@ -232,6 +232,12 @@ export async function synthesizeNarrationClip(
       data = wavFromPcm(data, rateMatch ? Number(rateMatch[1]) : 24000);
       mimeType = "audio/wav";
     }
+    const completeRiffWave = data.length >= 12
+      && data[0] === 0x52 && data[1] === 0x49 && data[2] === 0x46 && data[3] === 0x46
+      && data[8] === 0x57 && data[9] === 0x41 && data[10] === 0x56 && data[11] === 0x45;
+    if (config.responseFormat === "wav" && !completeRiffWave) {
+      throw new NarrationAIError("The Gemini response was not a complete RIFF/WAVE file. Check the model, API version, and audio format.", 502);
+    }
   } else {
     data = new Uint8Array(await response.arrayBuffer());
   }

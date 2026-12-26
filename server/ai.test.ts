@@ -11,14 +11,21 @@ interface MockAI {
   server: Server;
   baseURL: string;
   requests: {
+    url?: string;
     authorization?: string;
     apiKey?: string;
+    xGoogApiKey?: string;
     body: {
       model?: string;
       response_format?: unknown;
       messages?: unknown[];
       max_tokens?: number;
       max_completion_tokens?: number;
+      temperature?: number;
+      reasoning_effort?: string;
+      contents?: { role: string; parts: { text: string }[] }[];
+      systemInstruction?: { parts: { text: string }[] };
+      generationConfig?: Record<string, unknown>;
     };
   }[];
   responses: unknown[];
@@ -31,13 +38,18 @@ async function mockAI(responses: unknown[]): Promise<MockAI> {
     request.on("data", (chunk) => { body += chunk; });
     request.on("end", () => {
       mock.requests.push({
+        url: request.url,
         authorization: request.headers.authorization,
         apiKey: request.headers["api-key"] as string | undefined,
+        xGoogApiKey: request.headers["x-goog-api-key"] as string | undefined,
         body: JSON.parse(body) as MockAI["requests"][number]["body"],
       });
       const content = mock.responses[Math.min(mock.requests.length - 1, mock.responses.length - 1)];
       response.writeHead(200, { "Content-Type": "application/json" });
-      response.end(JSON.stringify({ choices: [{ message: { content } }] }));
+      const envelope = request.url?.includes(":generateContent")
+        ? { candidates: [{ content: { parts: [{ text: content }] } }] }
+        : { choices: [{ message: { content } }] };
+      response.end(JSON.stringify(envelope));
     });
   });
   await new Promise<void>((resolve) => mock.server.listen(0, "127.0.0.1", resolve));
@@ -61,8 +73,13 @@ function restoreEnvironment() {
   delete process.env.OPENAI_API_KEY;
   delete process.env.OPENAI_BASE_URL;
   delete process.env.OPENAI_MODEL;
+  delete process.env.OPENAI_PROVIDER;
+  delete process.env.OPENAI_API_STYLE;
   delete process.env.OPENAI_AUTH_STYLE;
   delete process.env.OPENAI_TOKEN_FIELD;
+  delete process.env.OPENAI_RESPONSE_FORMAT;
+  delete process.env.OPENAI_TEMPERATURE_MODE;
+  delete process.env.OPENAI_REASONING_EFFORT;
 }
 
 function directConfig(mock: MockAI, overrides: Partial<ProviderConfig> = {}): ProviderConfig {
@@ -72,8 +89,12 @@ function directConfig(mock: MockAI, overrides: Partial<ProviderConfig> = {}): Pr
     baseURL: mock.baseURL,
     model: "test-model",
     apiKey: "test-server-key",
+    apiStyle: "openai-chat",
     authStyle: "bearer",
     tokenField: "max_tokens",
+    responseFormat: "json_object",
+    temperatureMode: "default",
+    reasoningEffort: "default",
     source: "local",
     ...overrides,
   };
@@ -184,6 +205,78 @@ test("API-key authentication and text-part response content are supported", asyn
     assert.equal(mock.requests[0].apiKey, "test-server-key");
     assert.equal(mock.requests[0].authorization, undefined);
     assert.equal(mock.requests[0].body.max_completion_tokens, 3200);
+  } finally {
+    await closeMock(mock);
+  }
+});
+
+test("custom OpenAI compatibility can omit enforcement and sampling fields and set reasoning effort", async () => {
+  const mock = await mockAI([JSON.stringify({ ok: true })]);
+  try {
+    await testProviderConnection(directConfig(mock, {
+      responseFormat: "prompt-only",
+      temperatureMode: "omit",
+      reasoningEffort: "low",
+    }));
+    assert.equal(mock.requests[0].body.response_format, undefined);
+    assert.equal(mock.requests[0].body.temperature, undefined);
+    assert.equal(mock.requests[0].body.reasoning_effort, "low");
+    assert.equal(mock.requests[0].body.max_tokens, 128);
+  } finally {
+    await closeMock(mock);
+  }
+});
+
+test("native Gemini GenerateContent maps roles, header auth, JSON configuration, and candidates", async () => {
+  const scene = createDemoScene("A native Gemini product launch");
+  const content = JSON.stringify({ reply: "Your Gemini scene passed every quality gate.", scene });
+  const mock = await mockAI([content]);
+  try {
+    const result = await generateLiveScene("Create a native Gemini product launch", [
+      { role: "user", content: "Make a prior product scene" },
+      { role: "assistant", content: "The prior scene is ready." },
+    ], directConfig(mock, {
+      provider: "gemini-native",
+      providerName: "Gemini GenerateContent",
+      apiStyle: "gemini-generate",
+      authStyle: "x-goog-api-key",
+      model: "gemini-test",
+    }));
+    assert.equal(result.quality.status, "passed");
+    assert.equal(mock.requests[0].url, "/models/gemini-test:generateContent");
+    assert.equal(mock.requests[0].xGoogApiKey, "test-server-key");
+    assert.equal(mock.requests[0].authorization, undefined);
+    assert.equal(mock.requests[0].body.model, undefined);
+    assert.equal(mock.requests[0].body.messages, undefined);
+    assert.equal(mock.requests[0].body.response_format, undefined);
+    assert.deepEqual(mock.requests[0].body.contents?.map((item) => item.role), ["user", "model", "user"]);
+    assert.match(mock.requests[0].body.systemInstruction?.parts[0]?.text || "", /CreVid Motion AI/);
+    assert.equal(mock.requests[0].body.generationConfig?.maxOutputTokens, 3200);
+    assert.equal(mock.requests[0].body.generationConfig?.responseMimeType, "application/json");
+    assert.equal(mock.requests[0].body.generationConfig?.temperature, 0.4);
+  } finally {
+    await closeMock(mock);
+  }
+});
+
+test("native Gemini prompt-only mode omits enforcement and rejects OpenAI reasoning fields", async () => {
+  const mock = await mockAI([JSON.stringify({ ok: true })]);
+  try {
+    const config = directConfig(mock, {
+      apiStyle: "gemini-generate",
+      authStyle: "x-goog-api-key",
+      responseFormat: "prompt-only",
+      temperatureMode: "omit",
+    });
+    await testProviderConnection(config);
+    assert.equal(mock.requests[0].body.generationConfig?.maxOutputTokens, 128);
+    assert.equal(mock.requests[0].body.generationConfig?.responseMimeType, undefined);
+    assert.equal(mock.requests[0].body.generationConfig?.temperature, undefined);
+    await assert.rejects(
+      () => testProviderConnection({ ...config, reasoningEffort: "low" }),
+      /Provider default/,
+    );
+    assert.equal(mock.requests.length, 1, "invalid compatibility must not send a provider request");
   } finally {
     await closeMock(mock);
   }

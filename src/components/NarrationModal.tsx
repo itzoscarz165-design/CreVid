@@ -14,8 +14,9 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { isLoopbackBaseURL } from "../../shared/providers.ts";
+import { AI_PROVIDER_DOCS_CHECKED, isLoopbackBaseURL, PROVIDER_COST_LABELS } from "../../shared/providers.ts";
 import {
+  DEFAULT_NARRATION_PROVIDER_ID,
   getNarrationPreset,
   NARRATION_PRESETS,
   normalizeNarrationBaseURL,
@@ -39,8 +40,8 @@ type FormStatus = { type: "success" | "error"; text: string } | null;
 
 export function NarrationModal({ config, cloudUser, onClose, onConfigChange, notify }: NarrationModalProps) {
   const narration = config.narration;
-  const initialPreset = getNarrationPreset(narration.provider || "groq");
-  const [provider, setProvider] = useState(narration.provider || "groq");
+  const initialPreset = getNarrationPreset(narration.provider || DEFAULT_NARRATION_PROVIDER_ID);
+  const [provider, setProvider] = useState(narration.provider || DEFAULT_NARRATION_PROVIDER_ID);
   const [baseURL, setBaseURL] = useState(narration.baseURL || initialPreset.baseURL);
   const [model, setModel] = useState(narration.model || initialPreset.model);
   const [voice, setVoice] = useState(narration.voice || initialPreset.voice);
@@ -170,33 +171,45 @@ export function NarrationModal({ config, cloudUser, onClose, onConfigChange, not
       {environmentManaged && <div className="provider-notice"><Info size={16} /><p>This connection is managed by separate <code>NARRATION_*</code> environment variables. Edit <code>.env</code> and restart to change it. The key cannot be viewed here.</p></div>}
 
       <form onSubmit={(event) => { void saveAndTest(event); }} className="provider-form narration-form" data-busy={busy ? "true" : "false"}>
-        <label className="provider-field" htmlFor="narration-preset"><span>Narration provider · text-to-speech model returning audio</span>
+        <label className="provider-field" htmlFor="narration-preset"><span>Narration provider · verified free-tier options first</span>
           <select id="narration-preset" data-autofocus value={provider} onChange={(event) => selectProvider(event.target.value)} disabled={environmentManaged || Boolean(busy)}>
-            {NARRATION_PRESETS.map((item) => <option value={item.id} key={item.id}>{item.name}{item.status ? ` · ${item.status}` : ""}</option>)}
+            {NARRATION_PRESETS.map((item) => <option value={item.id} key={item.id}>{item.name} · {PROVIDER_COST_LABELS[item.cost]}{item.status ? ` · ${item.status}` : ""}</option>)}
           </select>
         </label>
-        <div className="provider-preset-note"><p>{preset.note}</p><div><a href={preset.docsURL} target="_blank" rel="noreferrer noopener">Compatibility docs <ExternalLink size={12} /></a>{preset.keyURL && <a href={preset.keyURL} target="_blank" rel="noreferrer noopener">Get a key <ExternalLink size={12} /></a>}</div></div>
+        <div className="provider-preset-note">
+          <span className={`provider-cost-badge ${preset.cost}`}>{PROVIDER_COST_LABELS[preset.cost]}</span>
+          <p className="provider-cost-note">{preset.costNote}</p>
+          <p className="provider-preset-description">{preset.note}</p>
+          <div><a href={preset.docsURL} target="_blank" rel="noreferrer noopener">Compatibility docs <ExternalLink size={12} /></a>{preset.pricingURL && <a href={preset.pricingURL} target="_blank" rel="noreferrer noopener">Plan & limits <ExternalLink size={12} /></a>}{preset.keyURL && <a href={preset.keyURL} target="_blank" rel="noreferrer noopener">Get a key <ExternalLink size={12} /></a>}</div>
+        </div>
+        <div className="provider-test-note provider-plan-note"><Info size={14} /><p><strong>Plan labels are not guarantees.</strong> They summarize linked provider documentation checked {AI_PROVIDER_DOCS_CHECKED}. Free software, Demo mode, free quotas, trials, and paid API usage are different; review your dashboard before testing.</p></div>
 
         <label className="provider-field" htmlFor="narration-base-url"><span>Base URL</span>
           <input id="narration-base-url" type="url" value={baseURL} onChange={(event) => { setBaseURL(event.target.value); setStatus(null); }} placeholder={preset.baseURLPlaceholder} disabled={environmentManaged || Boolean(busy)} required spellCheck={false} />
           <small>Use the API root, not a Chat Completions endpoint. Remote URLs require HTTPS.</small>
         </label>
         <div className="provider-split-fields">
-          <label className="provider-field" htmlFor="narration-model"><span>Model</span><input id="narration-model" value={model} onChange={(event) => { setModel(event.target.value); setStatus(null); }} placeholder={preset.modelPlaceholder} disabled={environmentManaged || Boolean(busy)} required spellCheck={false} /></label>
+          <label className="provider-field" htmlFor="narration-model"><span>Model</span><input id="narration-model" list="narration-model-suggestions" value={model} onChange={(event) => { setModel(event.target.value); setStatus(null); }} placeholder={preset.modelPlaceholder} disabled={environmentManaged || Boolean(busy)} required spellCheck={false} /></label>
           <label className="provider-field" htmlFor="narration-voice"><span>Voice ID / name</span><input id="narration-voice" value={voice} onChange={(event) => { setVoice(event.target.value); setStatus(null); }} placeholder={preset.voicePlaceholder} disabled={environmentManaged || Boolean(busy)} required spellCheck={false} /></label>
         </div>
+        <datalist id="narration-model-suggestions">{(preset.modelSuggestions || []).map((suggestion) => <option value={suggestion} key={suggestion} />)}</datalist>
 
-        {(apiStyle === "openai-speech" || apiStyle === "elevenlabs") && <label className="provider-field" htmlFor="narration-format"><span>Audio output</span><select id="narration-format" value={responseFormat} onChange={(event) => setResponseFormat(event.target.value as NarrationResponseFormat)} disabled={environmentManaged || Boolean(busy)}><option value="wav">WAV · broad decoder support</option><option value="mp3">MP3 · smaller download</option><option value="opus">Opus · supported gateways</option>{apiStyle === "openai-speech" && <><option value="flac">FLAC</option><option value="aac">AAC</option></>}</select><small>Export decodes this audio locally, then encodes AAC or Opus according to browser support.</small></label>}
+        {(apiStyle === "openai-speech" || apiStyle === "elevenlabs") && <label className="provider-field" htmlFor="narration-format"><span>Audio output</span><select id="narration-format" value={responseFormat} onChange={(event) => setResponseFormat(event.target.value as NarrationResponseFormat)} disabled={environmentManaged || Boolean(busy)}><option value="wav">WAV · broad decoder support</option>{provider !== "groq" && <option value="mp3">MP3 · smaller download</option>}{provider !== "groq" && <option value="opus">Opus · supported gateways</option>}{apiStyle === "openai-speech" && provider !== "groq" && <><option value="flac">FLAC</option><option value="aac">AAC</option></>}</select><small>{provider === "groq" ? "Current Groq Orpheus models support WAV only." : "Export decodes this audio locally, then encodes AAC or Opus according to browser support."}</small></label>}
 
         {provider === "custom" && <fieldset className="provider-advanced" disabled={environmentManaged || Boolean(busy)}><legend>Custom wire compatibility</legend>
-          <label htmlFor="narration-api-style">API shape<select id="narration-api-style" value={apiStyle} onChange={(event) => setApiStyle(event.target.value as NarrationApiStyle)}><option value="openai-speech">OpenAI-compatible /audio/speech</option><option value="gemini-interactions">Gemini Interactions</option><option value="gemini-generate">Gemini GenerateContent</option><option value="elevenlabs">ElevenLabs /text-to-speech</option></select></label>
+          <label htmlFor="narration-api-style">API shape<select id="narration-api-style" value={apiStyle} onChange={(event) => {
+            const next = event.target.value as NarrationApiStyle;
+            setApiStyle(next);
+            if (next === "gemini-interactions" || next === "gemini-generate") setResponseFormat("wav");
+            if (next === "elevenlabs" && (responseFormat === "flac" || responseFormat === "aac")) setResponseFormat("mp3");
+          }}><option value="openai-speech">OpenAI-compatible /audio/speech</option><option value="gemini-interactions">Gemini Interactions</option><option value="gemini-generate">Gemini GenerateContent</option><option value="elevenlabs">ElevenLabs /text-to-speech</option></select></label>
           <label htmlFor="narration-auth-style">Authentication<select id="narration-auth-style" value={authStyle} onChange={(event) => setAuthStyle(event.target.value as NarrationAuthStyle)}><option value="bearer">Authorization: Bearer</option><option value="api-key">api-key header</option><option value="xi-api-key">xi-api-key header</option><option value="x-goog-api-key">x-goog-api-key header</option></select></label>
         </fieldset>}
 
         <label className="provider-field" htmlFor="narration-api-key"><span>Separate narration API key {localServer ? "· optional for a local server" : ""}</span><span className="provider-key-input"><KeyRound size={15} /><input id="narration-api-key" type={showKey ? "text" : "password"} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setStatus(null); }} placeholder={environmentManaged ? "Managed by environment" : narration.keyConfigured && !destinationChanged ? "Saved separately · leave blank to keep" : keyRequired ? "Paste the narration key" : "Optional for this local server"} disabled={environmentManaged || Boolean(busy)} required={keyNeeded && !environmentManaged} autoComplete="off" data-1p-ignore data-lpignore="true" spellCheck={false} /><button type="button" className="icon-button" onClick={() => setShowKey((value) => !value)} aria-label={showKey ? "Hide narration API key" : "Show narration API key"} disabled={environmentManaged || Boolean(busy)}>{showKey ? <EyeOff size={15} /> : <Eye size={15} />}</button></span><small>{destinationChanged ? "Enter the narration key again because its provider or destination changed." : "This key is never inferred from your scene-generation provider."}</small></label>
 
         {status && <div className={`provider-status ${status.type}`} role={status.type === "error" ? "alert" : "status"}>{status.type === "success" ? <CheckCircle2 size={16} /> : <CircleAlert size={16} />}<span>{status.text}</span></div>}
-        <div className="provider-test-note"><Info size={14} /><p><strong>Save & test</strong> synthesizes one short AI-generated voice clip and may incur a provider charge. <strong>Save without testing</strong> makes no provider request.</p></div>
+        <div className="provider-test-note"><Info size={14} /><p><strong>Save & test</strong> synthesizes one short AI-generated voice clip; it can consume free quota or incur a provider charge. <strong>Save without testing</strong> makes no provider request.</p></div>
         {!environmentManaged ? <div className="provider-actions"><button className="primary-modal-button" type="submit" disabled={Boolean(busy)}>{busy === "save-test" ? <Loader2 size={15} className="spin" /> : <Mic2 size={15} />}{busy === "save-test" ? "Synthesizing & saving…" : "Save & test narration"}</button><button className="secondary-modal-button" type="button" onClick={() => void saveWithoutTest()} disabled={Boolean(busy)}>{busy === "save" ? <Loader2 size={15} className="spin" /> : <Save size={15} />}Save without testing</button></div> : <button className="secondary-modal-button" type="button" onClick={() => void testOnly()} disabled={Boolean(busy)}>{busy === "test" ? <Loader2 size={15} className="spin" /> : <Mic2 size={15} />}Test saved narration connection</button>}
       </form>
 

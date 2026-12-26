@@ -1,5 +1,12 @@
 import type { ChatMessage, QualityReport, Scene } from "../shared/scene.ts";
-import type { ProviderAuthStyle, ProviderTokenField } from "../shared/providers.ts";
+import type {
+  ProviderApiStyle,
+  ProviderAuthStyle,
+  ProviderReasoningEffort,
+  ProviderResponseFormat,
+  ProviderTemperatureMode,
+  ProviderTokenField,
+} from "../shared/providers.ts";
 import type { NarrationPublicConfig } from "../shared/narration.ts";
 import type { CloudPublicConfig } from "../shared/cloud.ts";
 
@@ -28,8 +35,12 @@ export interface PublicConfig {
   keySource: "local" | "environment" | null;
   keyConfigured: boolean;
   keyRequired: boolean;
+  apiStyle: ProviderApiStyle;
   authStyle: ProviderAuthStyle;
   tokenField: ProviderTokenField;
+  responseFormat: ProviderResponseFormat;
+  temperatureMode: ProviderTemperatureMode;
+  reasoningEffort: ProviderReasoningEffort;
   rules: string;
   qualityGates: number;
   narration: NarrationPublicConfig;

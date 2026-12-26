@@ -44,9 +44,9 @@ These are starting points, not a guarantee for every edit. Always read the fresh
 | Mode | What happens | Credential |
 | --- | --- | --- |
 | **Demo** | Deterministic, rule-based local storyboards. It is not a live language model. | None |
-| **Live** | Your prompt and permitted history go to the selected scene provider. Results are schema- and quality-checked, with at most one grounded repair. | One compatible chat/text + JSON key; provider charges may apply |
+| **Live** | Your prompt and permitted history go to the selected scene provider through native Gemini GenerateContent or an OpenAI-shaped API. Results are schema- and quality-checked, with at most one grounded repair. | One compatible chat/text + JSON key; local Ollama can be keyless. Free/trial terms vary and charges may apply |
 
-A live failure is shown honestly. CreVid does not silently replace it with a demo result. See [provider compatibility](providers.md) before choosing a model.
+A live failure is shown honestly. CreVid does not silently replace it with a demo result or switch to a paid provider. Local and free-tier presets are listed first, but their labels are not guarantees for your account or model. See [provider compatibility and free-option guidance](providers.md) before choosing a model.
 
 ## 3. Complete feature map
 
@@ -94,8 +94,8 @@ See the [TikTok workflow](tiktok.md) for the complete publishing checklist and a
 | Feature | Where | What to know |
 | --- | --- | --- |
 | **API key guide** | Sidebar/top bar → API keys | Explains 0/1/+1 requirements and keeps scene, narration, and cloud credentials separate. |
-| **Live scene AI** | API keys → Scene generation | One compatible chat/text + JSON provider. Tests and generation may incur charges. |
-| **AI narration** | API keys → Narration | A separate speech/TTS key. Scene access does not guarantee speech access. |
+| **Live scene AI** | API keys → Scene generation | One compatible chat/text + JSON provider; keyless local Ollama excepted. Local/free options appear first, trials are labeled, and tests can consume quota or incur charges. |
+| **AI narration** | API keys → Narration | A separate speech/TTS key or keyless loopback gateway. Free-first Gemini and paid options are labeled; scene access does not guarantee speech access. See the [narration guide](narration.md). |
 | **Local storage** | This browser | Projects, drafts, kits, UI choices, and Settings. Clearing site data can erase them. |
 | **Account & cloud** | API keys → Account & cloud | Optional Supabase sign-in and **manual** scene-project sync. No videos or AI keys; writes are not atomic. |
 | **Settings** | Sidebar/top bar | Persisted director, playback, accessibility, guide, logo, and export defaults. Reset affects preferences only. |
@@ -165,8 +165,8 @@ Changes save under `crevid:settings:v1` in this browser. Manual player and expor
 | Capability | Needs | Data/cost behavior |
 | --- | --- | --- |
 | Demo, director tools, silent export, JSON | **0 keys** | Local processing; no provider charge |
-| Live scene generation | **1 scene key** | Prompt/history go to your provider; provider charges may apply |
-| AI narration | **+1 separate TTS key** | Approved beat captions go to your speech provider; charges may apply |
+| Live scene generation | **1 scene key**, or keyless local Ollama | Prompt/history go to your provider. Free tiers and trials have eligibility/limits; paid usage may apply |
+| AI narration | **+1 separate TTS key**, or keyless loopback gateway | Approved beat captions go to your speech provider; free quotas vary and charges may apply |
 | Cloud library | **Optional Supabase + account** | Manual scene-project/tombstone sync; no videos or AI keys |
 
 - Browser projects, drafts, kits, and Settings are origin/profile-specific. Changing host, port, scheme, or browser profile can make existing local work appear missing.
@@ -180,8 +180,8 @@ Changes save under `crevid:settings:v1` in this browser. Manual player and expor
 - **No video encoder:** use a current Chromium browser and check the Export support message. JSON export still works.
 - **MP4 unavailable:** try another current browser. Do not assume a WebM fallback will be accepted by TikTok.
 - **Quality failed:** read the issue, click it to inspect the exact frame, edit the scene/prompt, and re-run review. Do not bypass the gate.
-- **Live AI failed:** verify the exact model, JSON capability, base URL, and key in the provider dashboard. Demo is not a silent fallback.
-- **Narration unavailable:** configure a separate TTS provider or use silent export.
+- **Live AI failed:** verify the exact model, API shape, JSON capability, base URL, key, reasoning/temperature rules, and plan quota in the provider dashboard. For a custom gateway, check the wire-compatibility fields. Demo and paid providers are not silent fallbacks.
+- **Narration unavailable:** check the separate TTS model, voice, WAV/audio format, account quota, and [narration provider guide](narration.md), or use silent export.
 - **Projects disappeared:** check that you use the same browser profile and exact app origin; clearing site data removes local work.
 - **Host/origin rejected:** see [the production runbook](production.md#troubleshooting).
 - **A feature is unclear:** open **Start here → All features** and search for it.

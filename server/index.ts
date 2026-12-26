@@ -20,6 +20,7 @@ import {
 } from "./narrationProvider.ts";
 import {
   deleteProviderConfig,
+  getDemoProviderSettings,
   getPublicProviderSettings,
   ProviderSetupError,
   resolveProviderTestConfig,
@@ -57,18 +58,9 @@ function publicConfig() {
     return { ...getPublicProviderSettings(), narration, cloud, rules: "crevid-motion-standard-v2", qualityGates: 6 };
   } catch (error) {
     return {
+      ...getDemoProviderSettings(),
       narration,
       cloud,
-      mode: "demo",
-      model: null,
-      provider: null,
-      providerName: null,
-      baseURL: null,
-      keySource: null,
-      keyConfigured: false,
-      keyRequired: true,
-      authStyle: "bearer",
-      tokenField: "max_tokens",
       rules: "crevid-motion-standard-v2",
       qualityGates: 6,
       setupError: error instanceof Error ? error.message : "The saved AI connection could not be read",

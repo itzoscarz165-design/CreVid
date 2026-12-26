@@ -133,33 +133,29 @@ function safeProviderError(body: string, apiKey: string): string {
   return redacted.replace(/[\r\n\t]+/g, " ").slice(0, 240);
 }
 
-async function requestCompletion(
+async function requestProvider(
   config: ProviderConfig,
-  messages: PromptMessage[],
-  options: CompletionOptions,
-): Promise<string> {
+  suffix: string,
+  body: unknown,
+  timeoutMs?: number,
+): Promise<unknown> {
   if (!config.apiKey && !isLoopbackBaseURL(config.baseURL)) {
     throw new LiveAIError("No AI API key is configured", 503);
   }
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (config.apiKey) {
     if (config.authStyle === "api-key") headers["api-key"] = config.apiKey;
+    else if (config.authStyle === "x-goog-api-key") headers["x-goog-api-key"] = config.apiKey;
     else headers.Authorization = `Bearer ${config.apiKey}`;
   }
 
   let response: Response;
   try {
-    response = await fetch(`${config.baseURL}/chat/completions`, {
+    response = await fetch(`${config.baseURL}${suffix}`, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        model: config.model,
-        messages,
-        temperature: options.temperature,
-        [config.tokenField]: options.maxTokens,
-        response_format: { type: "json_object" },
-      }),
-      signal: AbortSignal.timeout(options.timeoutMs || (isLoopbackBaseURL(config.baseURL) ? 120_000 : 45_000)),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs || (isLoopbackBaseURL(config.baseURL) ? 120_000 : 45_000)),
     });
   } catch (error) {
     const message = error instanceof Error && error.name === "TimeoutError" ? "The AI provider timed out" : "The AI provider could not be reached";
@@ -167,20 +163,74 @@ async function requestCompletion(
   }
 
   if (!response.ok) {
-    const body = safeProviderError(await response.text(), config.apiKey);
-    const status = response.status === 401 || response.status === 429 ? response.status : 502;
-    throw new LiveAIError(`AI provider returned ${response.status}${body ? `: ${body}` : ""}`, status);
+    const responseBody = safeProviderError(await response.text(), config.apiKey);
+    const status = [400, 401, 402, 403, 404, 409, 429].includes(response.status) ? response.status : 502;
+    throw new LiveAIError(`AI provider returned ${response.status}${responseBody ? `: ${responseBody}` : ""}`, status);
   }
 
-  let payload: { choices?: { message?: { content?: unknown } }[] };
   try {
-    payload = await response.json() as typeof payload;
+    return await response.json();
   } catch {
     throw new LiveAIError("The AI provider returned an invalid JSON envelope", 502);
   }
-  const content = textContent(payload.choices?.[0]?.message?.content).trim();
-  if (!content) throw new LiveAIError("The AI provider returned an empty response. Check the model and token limit.", 502);
-  return content;
+}
+
+function requiredContent(content: unknown): string {
+  const text = textContent(content).trim();
+  if (!text) throw new LiveAIError("The AI provider returned an empty response. Check the model, reasoning settings, and token limit.", 502);
+  return text;
+}
+
+async function requestOpenAICompletion(
+  config: ProviderConfig,
+  messages: PromptMessage[],
+  options: CompletionOptions,
+): Promise<string> {
+  const payload = await requestProvider(config, "/chat/completions", {
+    model: config.model,
+    messages,
+    ...(config.temperatureMode === "omit" ? {} : { temperature: options.temperature }),
+    ...(config.reasoningEffort === "default" ? {} : { reasoning_effort: config.reasoningEffort }),
+    [config.tokenField]: options.maxTokens,
+    ...(config.responseFormat === "json_object" ? { response_format: { type: "json_object" } } : {}),
+  }, options.timeoutMs) as { choices?: { message?: { content?: unknown } }[] };
+  return requiredContent(payload.choices?.[0]?.message?.content);
+}
+
+async function requestGeminiCompletion(
+  config: ProviderConfig,
+  messages: PromptMessage[],
+  options: CompletionOptions,
+): Promise<string> {
+  const system = messages.filter((message) => message.role === "system").map((message) => message.content).join("\n\n");
+  const contents = messages.filter((message) => message.role !== "system").map((message) => ({
+    role: message.role === "assistant" ? "model" : "user",
+    parts: [{ text: message.content }],
+  }));
+  const generationConfig: Record<string, unknown> = { maxOutputTokens: options.maxTokens };
+  if (config.temperatureMode !== "omit") generationConfig.temperature = options.temperature;
+  if (config.responseFormat === "json_object") generationConfig.responseMimeType = "application/json";
+
+  const payload = await requestProvider(config, `/models/${encodeURIComponent(config.model)}:generateContent`, {
+    ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+    contents,
+    generationConfig,
+  }, options.timeoutMs) as { candidates?: { content?: { parts?: unknown } }[] };
+  return requiredContent(payload.candidates?.[0]?.content?.parts);
+}
+
+async function requestCompletion(
+  config: ProviderConfig,
+  messages: PromptMessage[],
+  options: CompletionOptions,
+): Promise<string> {
+  if (config.apiStyle === "gemini-generate") {
+    if (config.reasoningEffort !== "default") {
+      throw new LiveAIError("OpenAI-style reasoning_effort cannot be used with native Gemini GenerateContent. Set Reasoning effort to Provider default.", 400);
+    }
+    return requestGeminiCompletion(config, messages, options);
+  }
+  return requestOpenAICompletion(config, messages, options);
 }
 
 function parseResponse(content: string): LiveResult {
@@ -208,7 +258,7 @@ export async function testProviderConnection(config: ProviderConfig): Promise<{ 
     const parsed = JSON.parse(normalizedJSON(content)) as { ok?: unknown };
     if (parsed.ok !== true) throw new Error("Unexpected response");
   } catch {
-    throw new LiveAIError("The provider responded, but not with the expected JSON. Choose a model that supports JSON mode.", 502);
+    throw new LiveAIError("The provider responded, but not with the expected JSON. Choose a capable model and enable JSON mode, or check the prompt-only model’s output.", 502);
   }
   return { provider: config.providerName, model: config.model };
 }

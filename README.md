@@ -56,14 +56,14 @@ The connection dialogs explain which credentials each feature needs:
 | Feature | Credential required |
 | --- | --- |
 | Built-in demo, local library, silent export, JSON export | **0 keys** |
-| Live scene generation | **1 scene-provider secret** |
-| AI narration | **1 separately configured narration-provider secret** |
+| Live scene generation | **1 scene-provider secret**, or keyless local Ollama |
+| AI narration | **1 separate narration-provider secret**, or a keyless loopback gateway |
 | Higher-resolution/frame-rate WebM | **0 additional keys** |
 | Cloud library | Server-configured **Supabase project URL + publishable/anon key**, plus your own account credentials |
 
 A scene-provider credential is never reused implicitly for narration. Supabase service-role/secret keys are rejected and must never reach a browser.
 
-**How to tell which key goes where:** check the selected model and API, not just the provider name or key format. Scene generation needs a **chat/text key** whose selected model supports Chat Completions and JSON output. Narration needs a **speech/TTS key** whose selected speech model and voice are enabled for the account and return audio. The same company does not guarantee both capabilities: a scene key may not include TTS access, and a TTS-only key cannot generate scenes. If one key explicitly includes both capabilities, you may enter it in both separate forms; CreVid never reuses it automatically. Confirm access in the provider dashboard, use **Save & test** for the specific configuration, and try the feature end to end; tests may incur a charge.
+**How to tell which key goes where:** check the selected model and API, not just the provider name or key format. Scene generation needs a **chat/text key** whose selected model supports a compatible scene API—OpenAI-shaped Chat Completions or native Gemini GenerateContent—and JSON output. Narration needs a **speech/TTS key** whose selected speech model and voice are enabled for the account and return audio. The same company does not guarantee both capabilities: a scene key may not include TTS access, and a TTS-only key cannot generate scenes. If one key explicitly includes both capabilities, you may enter it in both separate forms; CreVid never reuses it automatically. Confirm access in the provider dashboard, use **Save & test** for the specific configuration, and try the feature end to end; tests can consume free quota or incur a charge.
 
 ## Connect a scene-generation provider
 
@@ -71,22 +71,22 @@ The app works immediately in **Demo mode**. Demo mode uses deterministic, local 
 
 For live generation, open **AI Connection** from the header or command palette:
 
-1. Choose a provider preset or **Custom OpenAI-compatible**.
-2. Confirm the base URL and exact model ID available to your key.
+1. Choose a local/free preset, a clearly labeled trial, a paid API, or **Custom compatible gateway**. Local and free-tier options are listed first; native Gemini GenerateContent is the default starting point.
+2. Confirm the base URL, exact model ID, API shape, and plan/limits available to your key. Free labels are not guarantees for every account or model.
 3. Enter your own API key. Local Ollama servers can leave it blank.
-4. Choose **Save & test** or **Save without testing**. The test sends one small JSON request and may incur a provider charge.
+4. Choose **Save & test** or **Save without testing**. The test sends one small JSON request and can consume free quota or incur a charge; it does not prove complex scene quality.
 
 The header changes from **Demo mode** to the configured model name. Leave the key field blank on later visits to retain the saved key, enter a new key to replace it, or disconnect to delete it.
 
-See **[AI provider compatibility](docs/providers.md)** for documented options, endpoint differences, native APIs that need adapters, and security notes. Presets include OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Gemini, Ollama, Azure OpenAI, and custom compatible gateways. Model availability and JSON support vary; the connection test checks your specific configuration.
+See **[AI provider compatibility and free-option guidance](docs/providers.md)** for current plan caveats, endpoint differences, and security notes. Presets include Ollama, native Gemini, OpenRouter Free Models, Groq, Gemini OpenAI compatibility, Cloudflare Workers AI, Cerebras trial, OpenAI, DeepSeek, Mistral, Azure OpenAI, and custom gateways. Custom connections can select native Gemini or OpenAI-shaped requests, header auth, prompt-only JSON, omitted temperature, token fields, and reasoning effort. CreVid never silently falls back to Demo or a paid provider.
 
 **Key safety:** after setup, the key is read only by the Express server. UI-saved settings live in the Git-ignored `.crevid/provider.json` on the server machine with owner-only file permissions where supported; the file is not encrypted at rest. The API never returns the key, and CreVid never writes it to browser storage, client code, logs, or Git. Remote providers require HTTPS. Environment variables in `.env` take precedence over UI-saved settings. Provider failures are shown honestly and never silently replaced with a demo result.
 
 ## Optional AI narration
 
-Open **AI Connection → Set up narration** and configure a separate text-to-speech provider. Groq, Gemini Interactions, legacy Gemini GenerateContent, ElevenLabs, a legacy-marked OpenAI Speech preset, and custom wire-compatible gateways are available. Confirm the exact model, voice, output format, and plan with your account.
+Open **AI Connection → Set up narration** and configure a separate text-to-speech provider. Free-tier-eligible Gemini Interactions Flash-Lite TTS is the default starting point; paid Groq, ElevenLabs, legacy-marked OpenAI Speech, legacy Gemini GenerateContent, and custom wire-compatible gateways remain available. A keyless loopback gateway can use local software. Confirm the exact model, voice, output format, free quota, and plan with your account—free labels are not guarantees.
 
-- **Save & test narration** synthesizes a short clip and may incur a charge; **Save without testing** makes no provider request.
+- **Save & test narration** synthesizes a short clip and can consume free quota or incur a charge; **Save without testing** makes no provider request.
 - Narration settings and keys are separate in Git-ignored `.crevid/narration.json`; `NARRATION_*` environment variables take precedence.
 - Export sends only approved beat captions to the narration provider. Audio is decoded and aligned locally at cumulative beat offsets, with separation padding and no caption/scene retiming.
 - Overruns use bounded WSOLA tempo adjustment up to 2× with fit headroom. CreVid rejects unsafe fits rather than slicing speech or zero-filling missing audio.
@@ -169,7 +169,7 @@ The schema enables owner-only RLS policies and least-privilege authenticated gra
 - **Motion chat** — typed prompts or one-click creative directions generate a timed scene. **Enhance** appends an editable, highlighted motion brief with Accept/Revert and no auto-send; the same shared compiler also directs server-side demo/live generation and earlier user history.
 - **Separate chat workspaces** — horizontal chat tabs preserve each conversation’s messages, scene viewer, and per-chat video export, and keep unsent input while switching tabs; continuing a chat updates that workspace instead of duplicating it.
 - **API Keys overview** — a dedicated sidebar/top-bar destination explains 0/1/+1 key requirements, distinguishes chat/JSON scene keys from speech/TTS narration keys, names provider choices, and links to each optional setup form.
-- **Local provider setup** — provider presets, write-only key storage, connection tests, and disconnect controls.
+- **Free-first provider setup** — local/free/trial/paid groups, plan-and-limit links, native Gemini and OpenAI-shaped adapters, custom wire controls, write-only key storage, connection tests, and disconnect controls.
 - **Separate narration setup** — independent TTS credentials, provider compatibility controls, test/disconnect flows, and honest capability checks.
 - **Three formats** — landscape motion spots, vertical 9:16 paper-cut shorts, and jointed paper-puppet shorts in 9:16 or 16:9, all deterministic and exportable.
 - **Live SVG canvas** — deterministic animation with play/pause, exact seeking, beat navigation, speed, captions, restart, optional loop preview, fullscreen, and platform/safe-area guides.

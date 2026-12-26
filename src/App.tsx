@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ChevronUp,
   CircleAlert,
+  CircleHelp,
   Clapperboard,
   Cloud,
   Download,
@@ -54,9 +55,12 @@ import { Modal } from "./components/Modal.tsx";
 import { ScenePlayer } from "./components/ScenePlayer.tsx";
 import type { SceneInspection } from "./components/ScenePlayer.tsx";
 import { SettingsTab } from "./components/SettingsTab.tsx";
+import { StartHereModal } from "./components/StartHereModal.tsx";
 import { downloadScene, readProjects, readProjectTombstones, upsertProject, writeProjects, writeProjectTombstones } from "./lib/projects.ts";
 import { onCloudAuthStateChange, syncCloudLibrary } from "./lib/cloudSync.ts";
 import { createDemoScene } from "../shared/demo.ts";
+import { GUIDE_STARTER_PROMPT } from "../shared/guideContent.ts";
+import type { GuideDestination } from "../shared/guideContent.ts";
 import { reviewScene } from "../shared/quality.ts";
 import { sceneSchema } from "../shared/scene.ts";
 import { enhanceMotionPrompt, isEnhancedPrompt, MAX_PROMPT_LENGTH } from "../shared/prompt.ts";
@@ -87,7 +91,7 @@ const STANDARDS = [
   { title: "Render budget", text: "Format-specific vector element, path, keyframe, and joint-depth budgets." },
 ];
 
-type ModalName = "palette" | "standards" | "shortcuts" | "api-keys" | "connection" | "narration" | "account" | "library" | "export" | "captions" | "brands" | "variants" | null;
+type ModalName = "palette" | "guide" | "standards" | "shortcuts" | "api-keys" | "connection" | "narration" | "account" | "library" | "export" | "captions" | "brands" | "variants" | null;
 type WorkspacePanel = "studio" | "settings";
 type CommandAction = { id: string; label: string; hint: string; icon: typeof Plus; run: () => void };
 
@@ -200,6 +204,29 @@ export default function App() {
   function openSettings() {
     setModal(null);
     setActivePanel("settings");
+  }
+
+  function openGuideDestination(destination: GuideDestination) {
+    if (destination === "composer") {
+      focusComposer();
+      return;
+    }
+    if (destination === "settings") {
+      openSettings();
+      return;
+    }
+    openModal(destination);
+  }
+
+  function useGuideStarter() {
+    if (generatingRef.current) {
+      notify("Stop or wait for this generation before loading another prompt", "info");
+      return;
+    }
+    setInput(GUIDE_STARTER_PROMPT);
+    setPromptOriginal(null);
+    focusComposer();
+    notify("Starter prompt loaded · review it, then press Enter to generate", "info");
   }
 
   function workspaceBusyBlocksSwitch(targetProjectId: string | null) {
@@ -535,6 +562,7 @@ export default function App() {
   const actions: CommandAction[] = [
     { id: "new", label: "New animation", hint: "Start with a clean chat", icon: Plus, run: resetWorkspace },
     { id: "focus", label: "Focus message composer", hint: "Describe your next scene", icon: MessageSquarePlus, run: focusComposer },
+    { id: "guide", label: "Start here — feature guide", hint: "Quick start, every feature, TikTok export, keys, and storage", icon: CircleHelp, run: () => openModal("guide") },
     { id: "settings", label: "Open settings", hint: "Director, playback, accessibility, and export defaults", icon: Settings2, run: openSettings },
     { id: "quality", label: "Re-run quality control", hint: "Validate the current scene on the server", icon: ShieldCheck, run: () => { setModal(null); void runQuality(); } },
     { id: "captions", label: "Design captions", hint: "Font, size, position, background, and word highlighting", icon: Type, run: () => openModal("captions") },
@@ -655,6 +683,7 @@ export default function App() {
         <nav className="sidebar-nav" aria-label="Workspace">
           <div className="nav-label">WORKSPACE</div>
           <button className={`nav-item ${activePanel === "studio" ? "active" : ""}`} onClick={focusComposer} title="Motion chat" aria-current={activePanel === "studio" ? "page" : undefined}><MessageSquarePlus size={17} /><span>Motion chat</span>{activePanel === "studio" && <span className="active-dot" />}</button>
+          <button className="nav-item start-here-nav" onClick={() => openModal("guide")} title="Start here — feature guide"><CircleHelp size={17} /><span>Start here</span><ChevronRight size={14} className="nav-chevron" /></button>
           <button className="nav-item" onClick={() => openModal("api-keys")} aria-label="API keys & connections" title="API keys & connections"><KeyRound size={17} /><span>API keys</span><ChevronRight size={14} className="nav-chevron" /></button>
           <button className="nav-item" onClick={() => openModal("library")} title="Scene library"><FolderOpen size={17} /><span>Scene library</span><span className="nav-count">{projects.length}</span></button>
           <button className="nav-item" onClick={() => openModal("standards")} title="Quality standards"><ShieldCheck size={17} /><span>Quality standards</span><ChevronRight size={14} className="nav-chevron" /></button>
@@ -716,8 +745,9 @@ export default function App() {
               <i />{config.mode === "live" ? config.model || "Live AI" : "Demo mode"}<ChevronRight size={12} />
             </button>
             <span className="topbar-divider" />
+            <button className="icon-button guide-trigger" onClick={() => openModal("guide")} aria-label="Open start here guide" title="Start here — feature guide"><CircleHelp size={17} /></button>
             <button className={`icon-button settings-trigger ${activePanel === "settings" ? "active" : ""}`} onClick={() => setActivePanel((current) => current === "settings" ? "studio" : "settings")} aria-label={activePanel === "settings" ? "Back to studio" : "Open settings"} title={activePanel === "settings" ? "Back to studio" : "Settings"}><Settings2 size={17} /></button>
-            <button className="icon-button" onClick={() => openModal("shortcuts")} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Keyboard size={18} /></button>
+            <button className="icon-button shortcuts-trigger" onClick={() => openModal("shortcuts")} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Keyboard size={18} /></button>
             {canvasMinimized && (
               <button
                 className="icon-button canvas-restore-toggle"
@@ -780,6 +810,7 @@ export default function App() {
                   <div className="eyebrow welcome-eyebrow">CREVID MOTION AI</div>
                   <h1>Give your idea<br /><em>motion.</em></h1>
                   <p className="welcome-copy">Describe a scene. I’ll storyboard it, animate it, and hold every frame to a strict quality bar.</p>
+                  <button type="button" className="welcome-start-guide" onClick={() => openModal("guide")}><CircleHelp size={15} /><span>New here? Open the 5-minute <strong>Start here guide</strong></span><ChevronRight size={13} /></button>
                   <button className="welcome-key-guide" onClick={() => openModal("api-keys")}>
                     <KeyRound size={15} /><span><strong>Start with 0 API keys</strong><small>Demo + silent export are ready · See what optional live features need</small></span><ChevronRight size={14} />
                   </button>
@@ -915,7 +946,7 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <ScenePlayer scene={scene} inspection={inspection} />
+            <ScenePlayer scene={scene} inspection={inspection} suspended={activePanel === "settings"} />
             <div className="director-toolbar" aria-label="Creative director tools">
               <button onClick={() => openModal("captions")}><Type size={13} /><span>Caption designer</span></button>
               <button onClick={() => openModal("brands")}><Palette size={13} /><span>Brand kits</span></button>
@@ -983,6 +1014,10 @@ export default function App() {
           </div>
           <div className="command-footer"><span>↑↓ Navigate</span><span>↵ Select</span><span>esc Close</span></div>
         </Modal>
+      )}
+
+      {modal === "guide" && (
+        <StartHereModal onClose={() => setModal(null)} onNavigate={openGuideDestination} onUseStarter={useGuideStarter} />
       )}
 
       {modal === "standards" && (

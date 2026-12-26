@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
+  CircleHelp,
   Cloud,
   Download,
   GitCompareArrows,
@@ -24,7 +25,7 @@ import type { SafeAreaOverlay } from "../../shared/settings.ts";
 import { useSettings } from "../lib/settings.tsx";
 import type { ToastMessage } from "../types.ts";
 
-export type SettingsModalName = "captions" | "brands" | "variants" | "export" | "api-keys" | "connection" | "narration" | "account" | "standards" | "shortcuts";
+export type SettingsModalName = "guide" | "captions" | "brands" | "variants" | "export" | "api-keys" | "connection" | "narration" | "account" | "standards" | "shortcuts";
 
 interface SettingsTabProps {
   onBack: () => void;
@@ -110,14 +111,15 @@ export function SettingsTab({ onBack, onOpenModal, notify, connectionLabel, narr
           <RangeField id="setting-variant-preview" label="Variant preview moment" description="The timestamp used for each compact A/B/C preview." value={settings.variantPreview} min={0.25} max={0.75} step={0.01} formatValue={(value) => `${Math.round(value * 100)}%`} onChange={(variantPreview) => updateSettings({ variantPreview })} />
           <ToggleField id="setting-logo-auto" label="Enable logo after upload" description="Newly uploaded logos can start enabled or remain ready to toggle manually." checked={settings.brandLogoAutoEnable} onChange={(brandLogoAutoEnable) => updateSettings({ brandLogoAutoEnable })} />
           <div className="settings-quick-actions">
+            <button type="button" onClick={() => onOpenModal("guide")}><CircleHelp size={14} /> Start here & all features <ChevronRight size={12} /></button>
             <button type="button" onClick={() => onOpenModal("captions")}><Type size={14} /> Caption designer <ChevronRight size={12} /></button>
             <button type="button" onClick={() => onOpenModal("brands")}><Palette size={14} /> Brand kits <ChevronRight size={12} /></button>
             <button type="button" onClick={() => onOpenModal("variants")}><GitCompareArrows size={14} /> A/B variants <ChevronRight size={12} /></button>
           </div>
         </Section>
 
-        <Section icon={Play} title="Playback & accessibility" description="Defaults for new players; manual controls still work per scene.">
-          <ToggleField id="setting-autoplay" label="Autoplay new scenes" description="Reduced-motion preferences always prevent automatic playback." checked={settings.autoplay} onChange={(autoplay) => updateSettings({ autoplay })} />
+        <Section icon={Play} title="Playback & accessibility" description="Player preferences and accessibility; manual controls stay temporary.">
+          <ToggleField id="setting-autoplay" label="Autoplay new scenes" description="For newly created players/scenes. Reduced motion wins; returning to the studio stays paused." checked={settings.autoplay} onChange={(autoplay) => updateSettings({ autoplay })} />
           <ToggleField id="setting-loop" label="Loop by default" description="Repeat playback when a scene reaches its ending." checked={settings.loop} onChange={(loop) => updateSettings({ loop })} />
           <SelectField id="setting-speed" label="Default playback speed" value={settings.playbackSpeed} onChange={(value) => updateSettings({ playbackSpeed: Number(value) })}>
             {PLAYBACK_SPEEDS.map((speed) => <option key={speed} value={speed}>{speed}×</option>)}

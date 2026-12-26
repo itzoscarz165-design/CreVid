@@ -10,6 +10,12 @@ Optional features add higher-resolution/frame-rate WebM export, separately confi
 
 ![CreVid Studio motion chat and live quality-controlled canvas](docs/studio.webp)
 
+**New here?** Open **Start here** in the app (welcome screen, sidebar, top bar, Settings, or command palette) for a quick start, searchable guide to all 24 features, TikTok walkthrough, copyable attribution caption, and key/storage explanations.
+
+- **[Beginner manual](docs/START_HERE.md)** — first scene, complete feature map, controls, exports, Settings, storage, and troubleshooting.
+- **[TikTok workflow](docs/tiktok.md)** — vertical export, pre-post checklist, manual upload, and accurate open-source attribution. CreVid does not auto-post.
+- **[Production runbook](docs/production.md)** — cross-platform local production, background services, reference HTTPS/VPS setup, backups, updates, and public-security requirements.
+
 ## Run it
 
 Requires **Node.js 22 or newer** and a current browser with WebCodecs `VideoEncoder`/`VideoFrame` support for video export. Narration also requires `AudioEncoder`/`AudioData` and a supported audio codec. H.264, VP8/VP9, AAC, and Opus availability is checked before/during rendering. No FFmpeg installation or external rendering service is required.
@@ -32,7 +38,9 @@ npm run build
 npm start
 ```
 
-The production server serves both the built client and the API on port `3000` by default. Set `HOST=127.0.0.1` for a local-only server and `PORT` to use another port.
+The production server serves both the built client and the API on port `3000` by default. Set `HOST=127.0.0.1` for a local-only server and `PORT` to use another port. `npm start` uses a small cross-platform launcher, so it does not depend on POSIX-only environment-assignment syntax.
+
+For background services, HTTPS reverse proxies, provider setup, backups, troubleshooting, and the additional authentication/rate-limiting work required before public multi-user deployment, follow the **[production runbook](docs/production.md)**.
 
 ## Update a local copy
 
@@ -133,7 +141,7 @@ Chromium release checks produced and fully played narrated 720p30 WebM (360 fram
 
 ## Workspace settings
 
-Open **Settings** from the sidebar, top bar, workspace profile, or command palette. Changes save automatically in this browser and apply to the existing director, player, brand-upload, and export tools.
+Open **Settings** from the sidebar, top bar, workspace profile, or command palette. Changes save automatically in this browser and apply to the existing director, player, brand-upload, and export tools. Autoplay applies when a player/scene is created; opening Settings pauses hidden playback, and returning to the studio leaves the current scene paused rather than restarting it.
 
 - **Director workflow:** Choose prompt-addition highlighting and side-by-side/stacked comparison, set the compact A/B/C preview timestamp, and choose whether newly uploaded logos start enabled. Caption designer, brand kits, and variants remain one click away.
 - **Playback & accessibility:** Set autoplay, loop, speed, captions, reduced motion, and the default safe-area guide. Manual player controls remain temporary and never rewrite the saved defaults. An operating-system reduced-motion request always takes precedence, and guides are never encoded into exports.
@@ -157,6 +165,7 @@ The schema enables owner-only RLS policies and least-privilege authenticated gra
 
 ## What’s inside
 
+- **Start here guide** — a six-step first-scene workflow, searchable inventory of all 24 capabilities with real action links, TikTok export/attribution help, and clear key/cost/storage guidance.
 - **Motion chat** — typed prompts or one-click creative directions generate a timed scene. **Enhance** appends an editable, highlighted motion brief with Accept/Revert and no auto-send; the same shared compiler also directs server-side demo/live generation and earlier user history.
 - **Separate chat workspaces** — horizontal chat tabs preserve each conversation’s messages, scene viewer, and per-chat video export, and keep unsent input while switching tabs; continuing a chat updates that workspace instead of duplicating it.
 - **API Keys overview** — a dedicated sidebar/top-bar destination explains 0/1/+1 key requirements, distinguishes chat/JSON scene keys from speech/TTS narration keys, names provider choices, and links to each optional setup form.
@@ -223,9 +232,10 @@ src/
   lib/               Local persistence, sync planning/adapter, audio mixing, and video encoding
   App.tsx            Chat, workspace, library, account state, and command palette
   styles.css         Responsive CreVid visual system
+scripts/             Cross-platform production launcher
+docs/                Beginner, TikTok, production, artwork, and provider/narration/cloud guides
 supabase/schema.sql  Optional owner-only cloud tables, grants, and RLS policies
 public/assets/       Processed CreVid logo and mark
-docs/                Artwork and provider/narration/cloud guides
 ```
 
 ## API
@@ -271,13 +281,15 @@ Replace the example with a complete scene. Returns a fresh report, or `422` when
 npm run check
 ```
 
-This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, workspace project continuation/limits, payload sanitization, production-safe lazy-chunk filenames, deterministic caption timing/readability, inspectable issue locations, brand-kit persistence and transforms, embedded-logo schema/layout safety, all-format variants, aspect conversion, export presets/size estimates, custom encoder bitrate propagation, and validated/versioned Settings defaults, persistence, malformed storage, and unavailable/throwing storage.
+This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, workspace project continuation/limits, payload sanitization, production-safe lazy-chunk filenames, deterministic caption timing/readability, inspectable issue locations, brand-kit persistence and transforms, embedded-logo schema/layout safety, all-format variants, aspect conversion, export presets/size estimates, custom encoder bitrate propagation, and validated/versioned Settings defaults, persistence, malformed storage, and unavailable/throwing storage. Beginner-guide coverage checks the complete feature inventory, real destinations, passing starter, accurate caption/license/cost wording, synchronized written guides, MIT package metadata, and the cross-platform production launcher.
 
 Browser verification is a separate release check. For this milestone, production Chromium checks covered independent two-chat workspaces, same-chat continuation, draft restoration, per-tab export selection, generation/quality-response isolation, scene-versus-narration key guidance in the overview and both setup forms, the CreVid Motion Standard rename, the Papermorph GitHub attribution link, and 390px mobile/dialog overflow, plus the account/narration/export dialogs, mocked Supabase Auth/REST upload/download/delete/outage flows, real narrated 720p30 and silent 1080p60 WebM downloads, displayed 360/720 frame-count assertions, metadata, seeking, chronological frames, full muted playback, clean endings, and decoded Opus alignment. Displayed/internal counts are not independent encoded-bitstream counts; `ffprobe` and `ffmpeg` were unavailable. **No real scene-provider, narration-provider, or Supabase request has succeeded.** Real account/model/provider/RLS validation remains a user-side release step.
 
 The director-tools release check also passed desktop and 390px mobile Chromium with no browser errors, external requests, or horizontal overflow. It covered prompt Accept/Revert, every safe-area overlay, exact reduced-motion inspection transforms, compact variant timing, caption/brand application, real PNG logo upload and SVG rejection, saved-project reload, and single/batch/mobile WebM exports. Decoded logo-bearing landscape and portrait frames were visually inspected; both batch files were exactly 12.0s at 1280×720 and 720×1280 with ratio-correct preview boxes and individual downloads.
 
 The post-Settings production check passed **144/144 automated tests**, TypeScript, the Vite build, and the dependency audit. Desktop and 390px mobile Chromium verified every Settings preference, reload persistence, real prompt/variant/player/logo/export consumers, manual overrides, preference-only reset, OS reduced-motion precedence, and zero horizontal overflow, browser errors, or external requests. The complete director-tools and legacy motion-direction desktop/mobile suites were then rerun successfully against the same production build, including real single, batch, landscape, portrait, and mobile WebM exports; decoded opening/middle/ending frames were visually reviewed. No real external provider was exercised.
+
+The beginner-guide and production-launcher release passed **150/150 automated tests**, TypeScript, the Vite build, and the dependency audit with zero vulnerabilities. Production Chromium verified the six-step starter through a real passing Demo generation, all 24 searchable feature entries and real action links, tab scroll reset, TikTok preset values, exact caption copying, key/storage guidance, and 390px/320px layouts without overflow, browser errors, or external requests. Settings, director-tools, legacy motion-direction, workspace-isolation, and layout-persistence regressions also passed, including real video exports. A regression confirmed that hidden Settings playback stays paused and autoplay applies only to a newly created player. The cross-platform `npm start` launcher was smoke-tested on Node 22 for health/config, built HTML/JS, CSP headers, and a real 403 unknown-Host rejection. The reference systemd/Caddy configuration still requires target-host validation; no real external provider or TikTok post was exercised.
 
 ## Deployment notes
 
@@ -286,7 +298,7 @@ The post-Settings production check passed **144/144 automated tests**, TypeScrip
 - For a personal local installation, set `HOST=127.0.0.1`. Use the in-app connection forms or the variables in `.env.example`.
 - The client uses relative URLs for CreVid. Host and same-origin checks protect provider routes. Vite permits `.e2b.app` preview hosts; production CSP allows the same preview frame origin and only the validated Supabase connection origin. `blob:` media is permitted only for local exported-video preview.
 - Video export uses Canvas, WebCodecs, SoundTouch, and lazy-loaded local muxer modules; no FFmpeg binary, media server, third-party rendering API, WASM evaluation, or CSP `unsafe-eval` exception is required.
-- Do not enter real keys through a shared preview or tunnel. Add authentication, persistent storage, and provider rate limiting before exposing saved keys to public users.
+- Do not enter real keys through a shared preview or tunnel. Add authentication, persistent storage, and provider rate limiting before exposing saved keys to public users. Host/same-origin guards and optional Supabase Auth are not public multi-user authorization for every route.
 
 ## Current limits
 
@@ -298,10 +310,11 @@ The post-Settings production check passed **144/144 automated tests**, TypeScrip
 - Narration requires a separate TTS credential and suitable audio decoder/encoder support. AI speech can be unnatural or inaccurate; human review is still required.
 - Cloud sync is manual and non-atomic, with eight-project/200-tombstone limits and last-write-wins conflict semantics. It is not a real-time collaborative editor or a video backup.
 - Automated quality review supports final human review rather than replacing it.
+- Social publishing is manual. CreVid downloads video files but does not connect to TikTok, post, schedule, or store TikTok credentials; safe-area overlays are preview-only.
 - Brand logos are bounded raster watermarks with automatic caption-aware placement, not arbitrary/animated logo rigs. Browser storage quota can prevent a kit or scene edit from saving; CreVid reports that failure instead of claiming persistence.
 
 ## References and licenses
 
 The CreVid logo was supplied in Google Drive and processed for transparent use in `public/assets/`. The Raycast video was used only as UI inspiration and is not redistributed. The CreVid Motion Standard refines general animation ideas inspired by [Papermorph](https://github.com/DozenTwelve/Papermorph); its supplied reference archive and the downloaded video are intentionally excluded from Git.
 
-Application code is available under the [MIT License](LICENSE). Inter is distributed under the SIL Open Font License, Lucide under ISC, React/Express/Zod/Supabase JS and the MP4/WebM muxers under MIT, and SoundTouch Core under MPL-2.0. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses/) for notices.
+Application code is available under the [MIT License](LICENSE), with no CreVid license fee. Optional external providers, infrastructure, music, and other assets can have separate costs and terms. Inter is distributed under the SIL Open Font License, Lucide under ISC, React/Express/Zod/Supabase JS and the MP4/WebM muxers under MIT, and SoundTouch Core under MPL-2.0. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses/) for notices.

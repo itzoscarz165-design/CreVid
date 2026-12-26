@@ -2,12 +2,13 @@
   "name": "crevid-studio",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "A keyboard-first AI motion chatbot with refined animation quality control.",
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c red,blue \"tsx watch server/index.ts\" \"vite\"",
     "build": "tsc --noEmit && vite build",
-    "start": "NODE_ENV=production tsx server/index.ts",
+    "start": "node --import tsx scripts/start-production.mjs",
     "preview": "npm run build && npm run start",
     "test": "tsx --test server/*.test.ts",
     "check": "npm run test && npm run build && npm audit --audit-level=high"

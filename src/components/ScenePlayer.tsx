@@ -38,6 +38,7 @@ interface ScenePlayerProps {
   inspection?: SceneInspection | null;
   compact?: boolean;
   initialTime?: number;
+  suspended?: boolean;
 }
 
 function useReducedMotion(): boolean {
@@ -120,7 +121,7 @@ function SafeAreaGuides({ overlay, aspectRatio }: { overlay: SafeAreaOverlay; as
   );
 }
 
-export function ScenePlayer({ scene, inspection = null, compact = false, initialTime }: ScenePlayerProps) {
+export function ScenePlayer({ scene, inspection = null, compact = false, initialTime, suspended = false }: ScenePlayerProps) {
   const { settings } = useSettings();
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -134,6 +135,8 @@ export function ScenePlayer({ scene, inspection = null, compact = false, initial
   const shellRef = useRef<HTMLDivElement>(null);
   const systemReducedMotion = useReducedMotion();
   const reducedMotion = systemReducedMotion || settings.reducedMotion;
+  const playbackDefaultsRef = useRef({ autoplay: settings.autoplay, reducedMotion, suspended });
+  playbackDefaultsRef.current = { autoplay: settings.autoplay, reducedMotion, suspended };
   const gradientId = useId().replace(/:/g, "");
   const stage = stageDimensions(scene.aspectRatio);
   const logoLayout = brandLogoLayout(scene);
@@ -178,12 +181,22 @@ export function ScenePlayer({ scene, inspection = null, compact = false, initial
 
   useEffect(() => {
     const home = compact ? clamp(initialTime ?? scene.duration * 0.45, 0, scene.duration) : 0;
+    const defaults = playbackDefaultsRef.current;
     timeRef.current = home;
     setTime(home);
     setInteracted(false);
-    setPlaying(!compact && settings.autoplay && !reducedMotion);
+    // Autoplay is a creation default, not a reason to restart a hidden/current scene.
+    setPlaying(!compact && !defaults.suspended && defaults.autoplay && !defaults.reducedMotion);
     setDismissedInspection(null);
-  }, [scene, reducedMotion, compact, initialTime, settings.autoplay]);
+  }, [scene, compact, initialTime]);
+
+  useEffect(() => {
+    if (reducedMotion) setPlaying(false);
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    if (suspended) setPlaying(false);
+  }, [suspended]);
 
   useEffect(() => {
     if (!inspection || compact) return;
@@ -218,7 +231,7 @@ export function ScenePlayer({ scene, inspection = null, compact = false, initial
 
   const restart = () => {
     seek(0);
-    setPlaying(!reducedMotion && !compact);
+    setPlaying(!reducedMotion && !compact && !suspended);
   };
 
   const toggleFullscreen = async () => {

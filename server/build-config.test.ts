@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import config from "../vite.config.ts";
 
@@ -32,4 +33,17 @@ test("production lazy chunks never use hidden or path-like filenames", () => {
     assert.ok(!fileName.split("/").pop()?.startsWith("."));
     assert.ok(!fileName.includes(".."));
   }
+});
+
+test("the production launcher is cross-platform and the package declares its MIT license", async () => {
+  const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
+    license?: string;
+    scripts?: { start?: string };
+  };
+  assert.equal(packageJson.license, "MIT");
+  assert.equal(packageJson.scripts?.start, "node --import tsx scripts/start-production.mjs");
+  assert.doesNotMatch(packageJson.scripts?.start || "", /NODE_ENV=/);
+  const launcher = await readFile(new URL("../scripts/start-production.mjs", import.meta.url), "utf8");
+  assert.match(launcher, /process\.env\.NODE_ENV = "production"/);
+  assert.match(launcher, /import\("\.\.\/server\/index\.ts"\)/);
 });

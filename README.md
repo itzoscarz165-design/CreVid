@@ -131,6 +131,17 @@ Chromium release checks produced and fully played narrated 720p30 WebM (360 fram
 - **Image logos:** PNG, JPEG, and WebP files up to 3 MB are resized/re-encoded locally to a bounded embedded raster asset. SVG, remote URLs, and scripts are not accepted. The watermark is automatically placed inside the title-safe frame opposite the captions and is included in preview, JSON persistence, aspect conversion, and video export. Arbitrary logo positioning and animated logo rigs are not included.
 - **A/B/C variants:** Compare the current scene with deterministic local **Bold** and **Calm** interpretations side by side. No provider request or generative charge is involved. Custom paper/puppet palettes are preserved to avoid unsafe recolors, and only passing variants can be kept.
 
+## Workspace settings
+
+Open **Settings** from the sidebar, top bar, workspace profile, or command palette. Changes save automatically in this browser and apply to the existing director, player, brand-upload, and export tools.
+
+- **Director workflow:** Choose prompt-addition highlighting and side-by-side/stacked comparison, set the compact A/B/C preview timestamp, and choose whether newly uploaded logos start enabled. Caption designer, brand kits, and variants remain one click away.
+- **Playback & accessibility:** Set autoplay, loop, speed, captions, reduced motion, and the default safe-area guide. Manual player controls remain temporary and never rewrite the saved defaults. An operating-system reduced-motion request always takes precedence, and guides are never encoded into exports.
+- **Export defaults:** Choose the initial format, resolution, frame rate, recommended/custom bitrate, caption inclusion, and two-aspect batch selection. Platform presets and manual dialog controls can still override these values for that export.
+- **Connections, quality & shortcuts:** Reach the existing provider, narration, account, quality-standard, and keyboard-help dialogs without duplicating credential handling.
+
+Preferences are schema-validated and versioned under `crevid:settings:v1`; malformed or unavailable storage falls back safely and is reported. The confirmed reset restores preferences only—projects, brand kits, provider keys, and cloud data are untouched. Settings never contain API keys, and quality gates, scene validation, and provider-key protections cannot be disabled here.
+
 ## Optional account and cloud library
 
 Open **Account & cloud library** to use Supabase Auth and manual cloud synchronization.
@@ -154,11 +165,12 @@ The schema enables owner-only RLS policies and least-privilege authenticated gra
 - **Three formats** — landscape motion spots, vertical 9:16 paper-cut shorts, and jointed paper-puppet shorts in 9:16 or 16:9, all deterministic and exportable.
 - **Live SVG canvas** — deterministic animation with play/pause, exact seeking, beat navigation, speed, captions, restart, optional loop preview, fullscreen, and platform/safe-area guides.
 - **Director toolset** — clickable quality inspection, caption design, reusable brand kits with embedded logos, and deterministic side-by-side A/B/C variants.
+- **Workspace settings** — persisted director, playback, accessibility, safe-area, logo-upload, and export preferences with a confirmed preference-only reset.
 - **Hard quality control** — schema validation on the server, a second validation in the browser, and a visible six-gate report with timestamped issues and suggested fixes.
 - **Automatic repair** — an invalid live-AI result gets one grounded repair request; it is rejected if it still fails.
 - **Scene library** — up to eight scenes and their conversations are saved in the current browser, with validated persistence and deletion tombstones.
 - **Optional cloud sync** — Supabase Auth, owner-scoped queries/RLS schema, deterministic merge planning, and manual conflict/failure reporting.
-- **Command palette** — `Ctrl/⌘ + K` reaches creation, export, library, account, narration, quality, and help actions.
+- **Command palette** — `Ctrl/⌘ + K` reaches creation, settings, export, library, account, narration, quality, and help actions.
 - **Local video export** — platform presets, MP4/WebM at 720p/1080p and 30/60 fps where supported, adjustable bitrate and size estimates, quality-checked aspect batches, progress, cancellation, optional captions/narration, and ratio-correct playable previews.
 - **Portable backup** — download the complete scene JSON and its quality report separately.
 - **Accessible playback** — keyboard names, visible focus, captions, reduced-motion defaults, and explicit user-initiated playback.
@@ -259,11 +271,13 @@ Replace the example with a complete scene. Returns a fresh report, or `422` when
 npm run check
 ```
 
-This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, workspace project continuation/limits, payload sanitization, production-safe lazy-chunk filenames, deterministic caption timing/readability, inspectable issue locations, brand-kit persistence and transforms, embedded-logo schema/layout safety, all-format variants, aspect conversion, export presets/size estimates, and custom encoder bitrate propagation.
+This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, workspace project continuation/limits, payload sanitization, production-safe lazy-chunk filenames, deterministic caption timing/readability, inspectable issue locations, brand-kit persistence and transforms, embedded-logo schema/layout safety, all-format variants, aspect conversion, export presets/size estimates, custom encoder bitrate propagation, and validated/versioned Settings defaults, persistence, malformed storage, and unavailable/throwing storage.
 
 Browser verification is a separate release check. For this milestone, production Chromium checks covered independent two-chat workspaces, same-chat continuation, draft restoration, per-tab export selection, generation/quality-response isolation, scene-versus-narration key guidance in the overview and both setup forms, the CreVid Motion Standard rename, the Papermorph GitHub attribution link, and 390px mobile/dialog overflow, plus the account/narration/export dialogs, mocked Supabase Auth/REST upload/download/delete/outage flows, real narrated 720p30 and silent 1080p60 WebM downloads, displayed 360/720 frame-count assertions, metadata, seeking, chronological frames, full muted playback, clean endings, and decoded Opus alignment. Displayed/internal counts are not independent encoded-bitstream counts; `ffprobe` and `ffmpeg` were unavailable. **No real scene-provider, narration-provider, or Supabase request has succeeded.** Real account/model/provider/RLS validation remains a user-side release step.
 
 The director-tools release check also passed desktop and 390px mobile Chromium with no browser errors, external requests, or horizontal overflow. It covered prompt Accept/Revert, every safe-area overlay, exact reduced-motion inspection transforms, compact variant timing, caption/brand application, real PNG logo upload and SVG rejection, saved-project reload, and single/batch/mobile WebM exports. Decoded logo-bearing landscape and portrait frames were visually inspected; both batch files were exactly 12.0s at 1280×720 and 720×1280 with ratio-correct preview boxes and individual downloads.
+
+The post-Settings production check passed **144/144 automated tests**, TypeScript, the Vite build, and the dependency audit. Desktop and 390px mobile Chromium verified every Settings preference, reload persistence, real prompt/variant/player/logo/export consumers, manual overrides, preference-only reset, OS reduced-motion precedence, and zero horizontal overflow, browser errors, or external requests. The complete director-tools and legacy motion-direction desktop/mobile suites were then rerun successfully against the same production build, including real single, batch, landscape, portrait, and mobile WebM exports; decoded opening/middle/ending frames were visually reviewed. No real external provider was exercised.
 
 ## Deployment notes
 

@@ -53,6 +53,7 @@ import { ExportModal } from "./components/ExportModal.tsx";
 import { Modal } from "./components/Modal.tsx";
 import { ScenePlayer } from "./components/ScenePlayer.tsx";
 import type { SceneInspection } from "./components/ScenePlayer.tsx";
+import { SettingsTab } from "./components/SettingsTab.tsx";
 import { downloadScene, readProjects, readProjectTombstones, upsertProject, writeProjects, writeProjectTombstones } from "./lib/projects.ts";
 import { onCloudAuthStateChange, syncCloudLibrary } from "./lib/cloudSync.ts";
 import { createDemoScene } from "../shared/demo.ts";
@@ -87,6 +88,7 @@ const STANDARDS = [
 ];
 
 type ModalName = "palette" | "standards" | "shortcuts" | "api-keys" | "connection" | "narration" | "account" | "library" | "export" | "captions" | "brands" | "variants" | null;
+type WorkspacePanel = "studio" | "settings";
 type CommandAction = { id: string; label: string; hint: string; icon: typeof Plus; run: () => void };
 
 const uid = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -158,6 +160,7 @@ export default function App() {
   const [generationStep, setGenerationStep] = useState(0);
   const [qualityChecking, setQualityChecking] = useState(false);
   const [modal, setModal] = useState<ModalName>(null);
+  const [activePanel, setActivePanel] = useState<WorkspacePanel>("studio");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readUiPreference("crevid:ui:sidebar-collapsed"));
   const [workspaceCollapsed, setWorkspaceCollapsed] = useState(() => readUiPreference("crevid:ui:workspace-collapsed"));
   const [canvasExpanded, setCanvasExpanded] = useState(() => readUiPreference("crevid:ui:canvas-expanded") && !readUiPreference("crevid:ui:workspace-collapsed"));
@@ -194,6 +197,11 @@ export default function App() {
     setModal(name);
   }
 
+  function openSettings() {
+    setModal(null);
+    setActivePanel("settings");
+  }
+
   function workspaceBusyBlocksSwitch(targetProjectId: string | null) {
     const generatingElsewhere = generatingRef.current && generatingWorkspaceRef.current !== targetProjectId;
     const checkingElsewhere = qualityCheckingRef.current && qualityWorkspaceRef.current !== targetProjectId;
@@ -211,6 +219,7 @@ export default function App() {
   }
 
   function resetWorkspace(notifyUser = true) {
+    setActivePanel("studio");
     const next = createWorkspaceSnapshot();
     generationIdRef.current += 1;
     qualityRequestRef.current += 1;
@@ -239,6 +248,7 @@ export default function App() {
 
   function openDraftWorkspace(openExport = false) {
     if (workspaceBusyBlocksSwitch(null)) return;
+    setActivePanel("studio");
     if (!currentProjectId) {
       setModal(openExport ? "export" : null);
       return;
@@ -258,6 +268,7 @@ export default function App() {
 
   function focusComposer() {
     setModal(null);
+    setActivePanel("studio");
     setCanvasExpanded(false);
     window.setTimeout(() => composerRef.current?.focus(), 60);
   }
@@ -282,6 +293,7 @@ export default function App() {
 
   function loadProject(project: Project, openExport = false) {
     if (workspaceBusyBlocksSwitch(project.id)) return;
+    setActivePanel("studio");
     if (currentProjectId === project.id) {
       setModal(openExport ? "export" : null);
       return;
@@ -523,6 +535,7 @@ export default function App() {
   const actions: CommandAction[] = [
     { id: "new", label: "New animation", hint: "Start with a clean chat", icon: Plus, run: resetWorkspace },
     { id: "focus", label: "Focus message composer", hint: "Describe your next scene", icon: MessageSquarePlus, run: focusComposer },
+    { id: "settings", label: "Open settings", hint: "Director, playback, accessibility, and export defaults", icon: Settings2, run: openSettings },
     { id: "quality", label: "Re-run quality control", hint: "Validate the current scene on the server", icon: ShieldCheck, run: () => { setModal(null); void runQuality(); } },
     { id: "captions", label: "Design captions", hint: "Font, size, position, background, and word highlighting", icon: Type, run: () => openModal("captions") },
     { id: "brands", label: "Open brand kits", hint: "Reusable palette, typography, captions, and motion", icon: Palette, run: () => openModal("brands") },
@@ -641,10 +654,11 @@ export default function App() {
         </button>
         <nav className="sidebar-nav" aria-label="Workspace">
           <div className="nav-label">WORKSPACE</div>
-          <button className="nav-item active" onClick={focusComposer} title="Motion chat"><MessageSquarePlus size={17} /><span>Motion chat</span><span className="active-dot" /></button>
+          <button className={`nav-item ${activePanel === "studio" ? "active" : ""}`} onClick={focusComposer} title="Motion chat" aria-current={activePanel === "studio" ? "page" : undefined}><MessageSquarePlus size={17} /><span>Motion chat</span>{activePanel === "studio" && <span className="active-dot" />}</button>
           <button className="nav-item" onClick={() => openModal("api-keys")} aria-label="API keys & connections" title="API keys & connections"><KeyRound size={17} /><span>API keys</span><ChevronRight size={14} className="nav-chevron" /></button>
           <button className="nav-item" onClick={() => openModal("library")} title="Scene library"><FolderOpen size={17} /><span>Scene library</span><span className="nav-count">{projects.length}</span></button>
           <button className="nav-item" onClick={() => openModal("standards")} title="Quality standards"><ShieldCheck size={17} /><span>Quality standards</span><ChevronRight size={14} className="nav-chevron" /></button>
+          <button className={`nav-item ${activePanel === "settings" ? "active" : ""}`} onClick={openSettings} title="Settings" aria-current={activePanel === "settings" ? "page" : undefined}><Settings2 size={17} /><span>Settings</span>{activePanel === "settings" ? <span className="active-dot" /> : <ChevronRight size={14} className="nav-chevron" />}</button>
         </nav>
         <div className="recent-section">
           <button className="recent-heading" onClick={() => setHistoryOpen((value) => !value)} aria-expanded={historyOpen} aria-controls="chat-history-list" title={historyOpen ? "Minimize chat history" : "Expand chat history"}>
@@ -679,11 +693,11 @@ export default function App() {
             <p>Six quality gates are active on every scene.</p>
             <span className="rules-link">View the standard <ChevronRight size={13} /></span>
           </button>
-          <div className="workspace-profile">
+          <button type="button" className="workspace-profile" onClick={openSettings} aria-label="Open settings" title="Workspace settings">
             <span className="profile-avatar"><Sparkles size={15} /></span>
             <div><strong>CreVid workspace</strong><span>Saved in this browser</span></div>
             <Settings2 size={15} />
-          </div>
+          </button>
         </div>
       </aside>
 
@@ -691,7 +705,7 @@ export default function App() {
         <header className="topbar">
           <div className="breadcrumb">
             <img className="mobile-brand" src="/assets/crevid-logo.png" alt="CreVid Studio" />
-            <span>Workspace</span><ChevronRight size={13} /><strong>{currentProject?.title || "Motion chat"}</strong>
+            <span>Workspace</span><ChevronRight size={13} /><strong>{activePanel === "settings" ? "Settings" : currentProject?.title || "Motion chat"}</strong>
           </div>
           <button className="command-trigger" onClick={() => openModal("palette")}>
             <Search size={15} /><span>Search or jump to…</span><kbd>⌘ K</kbd>
@@ -702,6 +716,7 @@ export default function App() {
               <i />{config.mode === "live" ? config.model || "Live AI" : "Demo mode"}<ChevronRight size={12} />
             </button>
             <span className="topbar-divider" />
+            <button className={`icon-button settings-trigger ${activePanel === "settings" ? "active" : ""}`} onClick={() => setActivePanel((current) => current === "settings" ? "studio" : "settings")} aria-label={activePanel === "settings" ? "Back to studio" : "Open settings"} title={activePanel === "settings" ? "Back to studio" : "Settings"}><Settings2 size={17} /></button>
             <button className="icon-button" onClick={() => openModal("shortcuts")} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Keyboard size={18} /></button>
             {canvasMinimized && (
               <button
@@ -751,7 +766,7 @@ export default function App() {
           <span className="workspace-tab-count">{projects.length}/8 chats</span>
         </nav>
 
-        <div className="workspace" key={currentProjectId ?? "draft"}>
+        <div className="workspace" key={currentProjectId ?? "draft"} style={{ display: activePanel === "settings" ? "none" : undefined }} aria-hidden={activePanel === "settings"}>
           <section className="chat-panel" aria-label="CreVid motion chat">
             <div className="chat-header">
               <div><h2>Motion chat</h2><p>Describe it. We’ll direct it.</p></div>
@@ -937,6 +952,17 @@ export default function App() {
             <span className="workspace-rail-label">WORKSPACE</span>
           </aside>
         </div>
+
+        {activePanel === "settings" && (
+          <SettingsTab
+            onBack={() => setActivePanel("studio")}
+            onOpenModal={openModal}
+            notify={notify}
+            connectionLabel={config.mode === "live" ? config.model || "Live provider connected" : "Demo mode · no scene key required"}
+            narrationLabel={config.narration.configured ? `${config.narration.providerName || "Provider"} configured` : "Not configured · optional"}
+            cloudLabel={cloudUser ? cloudUser.email : config.cloud.configured ? "Sign in to synchronize" : "Local only · optional setup"}
+          />
+        )}
       </main>
 
       {modal === "palette" && (

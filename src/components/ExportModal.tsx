@@ -22,6 +22,7 @@ import type { NarrationPublicConfig } from "../../shared/narration.ts";
 import { exportDimensions } from "../../shared/stage.ts";
 import type { AspectRatio } from "../../shared/stage.ts";
 import type { ToastMessage } from "../types.ts";
+import { useSettings } from "../lib/settings.tsx";
 import { requestAndMixNarration } from "../lib/narrationAudio.ts";
 import { selectNarrationAudioConfig } from "../lib/audioExport.ts";
 import type { NarrationAudioCodec } from "../lib/audioExport.ts";
@@ -75,15 +76,23 @@ function conversionFor(scene: Scene, target: AspectRatio, baseQuality: QualityRe
 }
 
 export function ExportModal({ scene, quality, narrationConfig, onClose, onOpenNarration, onExportJson, notify }: ExportModalProps) {
+  const { settings: preferences } = useSettings();
   const support = useMemo(() => getVideoExportSupport(), []);
-  const [format, setFormat] = useState<VideoFormat>(() => support.formats.mp4 ? "mp4" : "webm");
-  const [resolution, setResolution] = useState<VideoResolution>(720);
-  const [fps, setFps] = useState<VideoFps>(30);
-  const [bitrateMbps, setBitrateMbps] = useState(() => defaultBitrateMbps(format, resolution, fps));
+  const [format, setFormat] = useState<VideoFormat>(() => {
+    const preferred = preferences.exportFormat;
+    if (preferred !== "auto" && support.formats[preferred]) return preferred;
+    return support.formats.mp4 ? "mp4" : "webm";
+  });
+  const [resolution, setResolution] = useState<VideoResolution>(preferences.exportResolution);
+  const [fps, setFps] = useState<VideoFps>(preferences.exportFps);
+  const configuredBitrate = (nextFormat: VideoFormat, nextResolution: VideoResolution, nextFps: VideoFps) => preferences.exportBitrateMode === "custom"
+    ? preferences.exportBitrateMbps
+    : defaultBitrateMbps(nextFormat, nextResolution, nextFps);
+  const [bitrateMbps, setBitrateMbps] = useState(() => configuredBitrate(format, resolution, fps));
   const [preset, setPreset] = useState<PlatformPresetId>("custom");
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>(scene.aspectRatio);
-  const [batchAspects, setBatchAspects] = useState<AspectRatio[]>([scene.aspectRatio]);
-  const [captions, setCaptions] = useState(true);
+  const [batchAspects, setBatchAspects] = useState<AspectRatio[]>(() => preferences.exportBatchBoth ? ["16:9", "9:16"] : [scene.aspectRatio]);
+  const [captions, setCaptions] = useState(preferences.exportCaptions);
   const [narration, setNarration] = useState(false);
   const [audioSupport, setAudioSupport] = useState<"idle" | "checking" | "supported" | "unsupported">("idle");
   const [audioCodec, setAudioCodec] = useState<NarrationAudioCodec | null>(null);
@@ -161,7 +170,7 @@ export function ExportModal({ scene, quality, narrationConfig, onClose, onOpenNa
     clearResults();
     setPreset("custom");
     setFormat(nextFormat);
-    setBitrateMbps(defaultBitrateMbps(nextFormat, resolution, fps));
+    setBitrateMbps(configuredBitrate(nextFormat, resolution, fps));
     setError(null);
   }
 
@@ -169,14 +178,14 @@ export function ExportModal({ scene, quality, narrationConfig, onClose, onOpenNa
     clearResults();
     setPreset("custom");
     setResolution(next);
-    setBitrateMbps(defaultBitrateMbps(format, next, fps));
+    setBitrateMbps(configuredBitrate(format, next, fps));
   }
 
   function changeFps(next: VideoFps) {
     clearResults();
     setPreset("custom");
     setFps(next);
-    setBitrateMbps(defaultBitrateMbps(format, resolution, next));
+    setBitrateMbps(configuredBitrate(format, resolution, next));
   }
 
   function applyPreset(id: PlatformPresetId) {

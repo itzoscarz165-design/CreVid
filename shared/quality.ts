@@ -1,8 +1,9 @@
 import { cameraViewport, formatRules, sceneFormat } from "./format.ts";
 import type { FormatRules } from "./format.ts";
+import { captionColors, captionFontSize, captionStyleFor } from "./captions.ts";
 import { boundsOverlap, elementBounds, flattenElements, pathLocalBounds, sampleTransform } from "./motion.ts";
 import type { Bounds, SampledElement, Transform } from "./motion.ts";
-import type { Beat, Element, Keyframe, QualityCheck, QualityReport, Scene } from "./scene.ts";
+import type { Beat, Element, Keyframe, QualityCheck, QualityIssue, QualityReport, Scene } from "./scene.ts";
 import { safeFrame, stageDimensions } from "./stage.ts";
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -85,12 +86,14 @@ function result(
   label: string,
   issues: string[],
   success: string,
+  scene: Scene,
 ): QualityCheck {
   return {
     id,
     label,
     status: issues.length ? "fail" : "pass",
     detail: issues.length ? issues.slice(0, 2).join(" · ") : success,
+    issues: issues.map((message, index) => locateQualityIssue(scene, id, message, index)),
   };
 }
 
@@ -154,6 +157,56 @@ function reviewTimes(beat: Beat): number[] {
   return [...times].filter((time) => time >= 0 && time <= beat.duration).sort((a, b) => a - b);
 }
 
+function issueSuggestion(check: QualityCheck["id"], message: string): string {
+  if (check === "timeline") return "Adjust the beat durations or keyframe endpoints so the timeline matches the format contract.";
+  if (check === "composition") {
+    if (message.includes("joint")) return "Extend the joint artwork back to its pivot so the limb stays closed throughout the move.";
+    if (message.includes("overlap") || message.includes("collides")) return "Separate the copy and props, or move the underlying card behind the text.";
+    return "Move the element inside the title-safe frame or adjust the camera at the inspected timestamp.";
+  }
+  if (check === "motion") {
+    if (message.includes("blank")) return "Bring a meaningful element to visible opacity before 0.8 seconds.";
+    if (message.includes("easing")) return "Use ease-out, ease-in-out, or a controlled spring on a destination keyframe.";
+    return "Add visible eased movement or shorten the static hold to 1.8 seconds or less.";
+  }
+  if (check === "legibility") {
+    if (message.includes("below")) return "Increase the text to at least 28px while preserving its layout.";
+    if (message.includes("copy")) return "Shorten the text to 48 characters or fewer.";
+    return "Increase text-to-surface contrast to at least 4.5:1 at this frame.";
+  }
+  if (check === "captions") {
+    if (message.includes("contrast") || message.includes("px")) return "Choose a larger caption size, a contrasting text color, or a solid caption background.";
+    return "Keep narration useful and between 12 and 160 characters for this beat.";
+  }
+  return "Reduce the rendered elements, keyframes, paths, nesting, or unsupported assets in this beat.";
+}
+
+function locateQualityIssue(scene: Scene, check: QualityCheck["id"], message: string, index: number): QualityIssue {
+  const beat = scene.beats.find((item) => message.startsWith(`${item.id} `) || message.includes(` in ${item.id}`));
+  const elementIds: string[] = [];
+  const collect = (element: Element): void => {
+    elementIds.push(element.id);
+    if (element.type === "group") element.children.forEach(collect);
+  };
+  scene.beats.forEach((item) => item.elements.forEach(collect));
+  const elementId = elementIds.filter((id) => message.includes(id)).sort((a, b) => b.length - a.length)[0];
+  const explicitTime = message.match(/\b(?:at|from) (\d+(?:\.\d+)?)s/);
+  let time = explicitTime ? Number(explicitTime[1]) : check === "motion" && message.includes("blank opening") ? 0.8 : 0;
+  if (!explicitTime && beat && elementId) {
+    const firstVisible = reviewTimes(beat).find((sampleTime) => flattenElements(beat.elements, sampleTime)
+      .some((leaf) => leaf.element.id === elementId && leaf.transform.opacity >= 0.08));
+    if (firstVisible !== undefined) time = firstVisible;
+  }
+  return {
+    id: `${check}-${index + 1}`,
+    message,
+    ...(beat ? { beatId: beat.id } : {}),
+    ...(elementId ? { elementId } : {}),
+    time: beat ? Math.min(beat.duration, Math.max(0, time)) : 0,
+    suggestion: issueSuggestion(check, message),
+  };
+}
+
 function reviewTimeline(scene: Scene, rules: FormatRules): QualityCheck {
   const issues: string[] = [];
   const total = scene.beats.reduce((sum, beat) => sum + beat.duration, 0);
@@ -180,6 +233,7 @@ function reviewTimeline(scene: Scene, rules: FormatRules): QualityCheck {
     "Timeline",
     issues,
     `${scene.beats.length} beats · ${scene.duration.toFixed(1)}s · no overruns`,
+    scene,
   );
 }
 
@@ -195,12 +249,12 @@ function reviewCamera(scene: Scene, beat: Beat, rules: FormatRules, issues: stri
   for (const time of reviewTimes(beat)) {
     const frame = sampleTransform(frames, time);
     if (frame.scale < 0.999) {
-      issues.push(`${beat.id} camera zooms out past the stage`);
+      issues.push(`${beat.id} camera zooms out past the stage at ${time.toFixed(2)}s`);
       break;
     }
     const view = cameraViewport(scene.aspectRatio, frame.x, frame.y, frame.scale);
     if (view.left < -0.5 || view.right > width + 0.5 || view.top < -0.5 || view.bottom > height + 0.5) {
-      issues.push(`${beat.id} camera reveals empty stage outside the frame`);
+      issues.push(`${beat.id} camera reveals empty stage outside the frame at ${time.toFixed(2)}s`);
       break;
     }
   }
@@ -217,7 +271,7 @@ function cameraTextIssues(scene: Scene, beat: Beat): string[] {
       const overlayCard = /(?:hook-(?:card|shadow)|chapter-card)$/.test(leaf.element.id);
       if ((leaf.element.type !== "text" && !overlayCard) || leaf.transform.opacity < 0.08) continue;
       const bounds = elementBounds(leaf.element, leaf.transform, time);
-      if (!contains(view, bounds)) return [`${leaf.element.id} leaves the camera frame in ${beat.id}`];
+      if (!contains(view, bounds)) return [`${leaf.element.id} leaves the camera frame in ${beat.id} at ${time.toFixed(2)}s`];
     }
   }
   return [];
@@ -239,7 +293,7 @@ function jointGaps(beat: Beat): string[] {
         return bounds.left - 0.5 <= 0 && bounds.right + 0.5 >= 0 && bounds.top - 0.5 <= 0 && bounds.bottom + 0.5 >= 0;
       });
       if (!closed) {
-        issues.push(`${beat.id} joint ${element.id} leaves a gap at its pivot`);
+        issues.push(`${beat.id} joint ${element.id} leaves a gap at its pivot at ${time.toFixed(2)}s`);
         break;
       }
     }
@@ -270,7 +324,7 @@ function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
         const bounds = elementBounds(leaf.element, leaf.transform);
         if (bounds.left < safeBounds.left || bounds.right > safeBounds.right
           || bounds.top < safeBounds.top || bounds.bottom > safeBounds.bottom) {
-          issues.push(`${leaf.element.id} leaves the safe frame in ${beat.id}`);
+          issues.push(`${leaf.element.id} leaves the safe frame in ${beat.id} at ${time.toFixed(2)}s`);
           break;
         }
       }
@@ -309,7 +363,7 @@ function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
           const shapeBounds = elementBounds(shapeLeaf.element, shapeLeaf.transform);
           if (boundsOverlap(bounds, shapeBounds) <= 0.08) continue;
           if (!intentionalTextOverlap(scene, bounds, shapeLeaf.element, shapeBounds, shapeIndex < textIndex)) {
-            issues.push(`${textLeaf.element.id} collides with ${shapeLeaf.element.id}`);
+            issues.push(`${textLeaf.element.id} collides with ${shapeLeaf.element.id} in ${beat.id} at ${time.toFixed(2)}s`);
             break;
           }
         }
@@ -317,7 +371,7 @@ function reviewComposition(scene: Scene, rules: FormatRules): QualityCheck {
     }
   }
 
-  return result("composition", "Safe composition", issues, "Clear type · no prop collisions · title-safe frames");
+  return result("composition", "Safe composition", issues, "Clear type · no prop collisions · title-safe frames", scene);
 }
 
 interface MotionSnapshot {
@@ -369,6 +423,7 @@ function reviewMotion(scene: Scene): QualityCheck {
     let previous = motionSnapshot(beat, times[0]);
     let holdStart = times[0];
     let longestHold = 0;
+    let longestHoldStart = 0;
     let moves = false;
     for (const time of times.slice(1)) {
       const current = motionSnapshot(beat, time);
@@ -376,17 +431,21 @@ function reviewMotion(scene: Scene): QualityCheck {
         moves = true;
         holdStart = time;
       } else {
-        longestHold = Math.max(longestHold, time - holdStart);
+        const hold = time - holdStart;
+        if (hold > longestHold) {
+          longestHold = hold;
+          longestHoldStart = holdStart;
+        }
       }
       previous = current;
     }
     if (!moves) issues.push(`${beat.id} is completely static`);
-    if (longestHold > 1.8) issues.push(`${beat.id} has a ${longestHold.toFixed(1)}s visible dead hold`);
+    if (longestHold > 1.8) issues.push(`${beat.id} has a ${longestHold.toFixed(1)}s visible dead hold from ${longestHoldStart.toFixed(2)}s`);
 
     const hasEasing = motionKeyframeLists(beat).some((frames) => frames.slice(1).some((frame) => frame.ease !== "linear"));
     if (!hasEasing) issues.push(`${beat.id} needs intentional easing`);
   }
-  return result("motion", "Purposeful motion", issues, "No blank openings · eased transitions · no visible dead holds");
+  return result("motion", "Purposeful motion", issues, "No blank openings · eased transitions · no visible dead holds", scene);
 }
 
 function reviewLegibility(scene: Scene): QualityCheck {
@@ -423,12 +482,23 @@ function reviewLegibility(scene: Scene): QualityCheck {
     "Legibility",
     issues,
     `Type ≥ ${minimum}px · surface-aware contrast ≥ 4.5:1`,
+    scene,
   );
 }
 
 function reviewCaptions(scene: Scene): QualityCheck {
   const issues: string[] = [];
   if (!scene.captions) issues.push("Captions must be enabled");
+  const style = captionStyleFor(scene);
+  const colors = captionColors(scene);
+  const fontSize = captionFontSize(scene);
+  if (fontSize < 22) issues.push(`Captions are ${fontSize}px; use at least 22px for readable playback`);
+  const textContrast = contrastRatio(colors.normal, colors.backdrop);
+  if (textContrast < 4.5) issues.push(`Caption text contrast is ${textContrast.toFixed(1)}:1; use at least 4.5:1`);
+  if (style.highlight) {
+    const highlightContrast = contrastRatio(colors.highlight, colors.backdrop);
+    if (highlightContrast < 4.5) issues.push(`Caption highlight contrast is ${highlightContrast.toFixed(1)}:1; choose a brighter accent or different background`);
+  }
   for (const beat of scene.beats) {
     if (beat.narration.trim().length < 12) issues.push(`${beat.id} needs useful narration`);
     if (beat.narration.length > 160) issues.push(`${beat.id} narration is too long`);
@@ -438,6 +508,7 @@ function reviewCaptions(scene: Scene): QualityCheck {
     "Narration & captions",
     issues,
     `Caption copy ready for all ${scene.beats.length} beats`,
+    scene,
   );
 }
 
@@ -462,7 +533,7 @@ function reviewPerformance(scene: Scene, rules: FormatRules): QualityCheck {
   }
 
   const budget = `${rules.maxElements} elements · ${rules.maxKeyframes} keyframes per beat`;
-  return result("performance", "Render budget", issues, `Vector only · ≤ ${budget}`);
+  return result("performance", "Render budget", issues, `${scene.brandLogo ? "Local vectors + embedded logo" : "Vector only"} · ≤ ${budget}`, scene);
 }
 
 export function reviewScene(scene: Scene): QualityReport {

@@ -6,6 +6,7 @@ import { reviewScene } from "../../shared/quality.ts";
 import type { FontFamily, Scene } from "../../shared/scene.ts";
 import { readBrandKits, upsertBrandKit, writeBrandKits } from "../lib/brandKits.ts";
 import { fileToBrandLogo } from "../lib/brandLogo.ts";
+import { useSettings } from "../lib/settings.tsx";
 import type { ToastMessage } from "../types.ts";
 import { CaptionStyleFields } from "./CaptionStyleFields.tsx";
 import { Modal } from "./Modal.tsx";
@@ -21,6 +22,7 @@ interface BrandKitsModalProps {
 const uid = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export function BrandKitsModal({ scene, onClose, onApply, notify }: BrandKitsModalProps) {
+  const { settings } = useSettings();
   const initialKits = useMemo(() => readBrandKits(), []);
   const [kits, setKits] = useState<BrandKit[]>(initialKits);
   const [selectedId, setSelectedId] = useState<string | null>(initialKits[0]?.id ?? null);
@@ -60,8 +62,8 @@ export function BrandKitsModal({ scene, onClose, onApply, notify }: BrandKitsMod
     setLogoReading(true);
     try {
       const logo = await fileToBrandLogo(file);
-      update({ logoSrc: logo.src, logoAspectRatio: logo.aspectRatio, showLogo: true });
-      notify("Logo resized locally and added to this brand kit");
+      update({ logoSrc: logo.src, logoAspectRatio: logo.aspectRatio, showLogo: settings.brandLogoAutoEnable });
+      notify(settings.brandLogoAutoEnable ? "Logo resized locally and added to this brand kit" : "Logo resized locally · enable the watermark when you are ready");
     } catch (error) {
       notify(error instanceof Error ? error.message : "The logo could not be processed", "error");
     } finally {

@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { createCreativeVariants } from "../../shared/variants.ts";
 import type { Scene } from "../../shared/scene.ts";
 import type { ToastMessage } from "../types.ts";
+import { useSettings } from "../lib/settings.tsx";
 import { Modal } from "./Modal.tsx";
 import { ScenePlayer } from "./ScenePlayer.tsx";
 
@@ -14,6 +15,7 @@ interface VariantsModalProps {
 }
 
 export function VariantsModal({ scene, onClose, onApply, notify }: VariantsModalProps) {
+  const { settings } = useSettings();
   const variants = useMemo(() => createCreativeVariants(scene), [scene]);
 
   function keep(variantScene: Scene, name: string) {
@@ -31,7 +33,7 @@ export function VariantsModal({ scene, onClose, onApply, notify }: VariantsModal
           <article className="variant-card" key={variant.id} data-variant={variant.id}>
             <div className="variant-card-heading"><div><span>{variant.id === "original" ? "A" : variant.id === "bold" ? "B" : "C"}</span><h3>{variant.name}</h3></div><span className={`variant-quality ${variant.quality.status}`}>{variant.quality.status === "passed" ? <CheckCircle2 size={13} /> : <CircleAlert size={13} />}{variant.quality.score}/100</span></div>
             <p>{variant.description}</p>
-            <ScenePlayer scene={variant.scene} compact initialTime={variant.scene.duration * 0.52} />
+            <ScenePlayer scene={variant.scene} compact initialTime={variant.scene.duration * settings.variantPreview} />
             {variant.quality.status === "failed" && <div className="variant-issues">{variant.quality.checks.filter((check) => check.status === "fail").map((check) => <span key={check.id}>{check.detail}</span>)}</div>}
             <button className={variant.quality.status === "passed" ? "primary-modal-button" : "secondary-modal-button"} disabled={variant.quality.status !== "passed"} onClick={() => keep(variant.scene, variant.name)}><GitCompareArrows size={14} /> {variant.id === "original" ? "Keep current" : "Keep this variant"}</button>
           </article>

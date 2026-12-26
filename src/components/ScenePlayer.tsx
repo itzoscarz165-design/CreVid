@@ -22,9 +22,12 @@ import {
 import { advancePlaybackTime, clamp, sampleTransform } from "../../shared/motion.ts";
 import { safeFrame, stageDimensions } from "../../shared/stage.ts";
 import type { AspectRatio } from "../../shared/stage.ts";
+import { PLAYBACK_SPEEDS } from "../../shared/settings.ts";
+import type { SafeAreaOverlay } from "../../shared/settings.ts";
 import type { Element, QualityIssue, Scene } from "../../shared/scene.ts";
+import { useSettings } from "../lib/settings.tsx";
 
-export type SafeAreaOverlay = "none" | "title" | "captions" | "tiktok" | "reels" | "shorts" | "youtube";
+export type { SafeAreaOverlay } from "../../shared/settings.ts";
 export interface SceneInspection {
   issue: QualityIssue;
   nonce: number;
@@ -36,8 +39,6 @@ interface ScenePlayerProps {
   compact?: boolean;
   initialTime?: number;
 }
-
-const SPEEDS = [0.75, 1, 1.5];
 
 function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -120,17 +121,19 @@ function SafeAreaGuides({ overlay, aspectRatio }: { overlay: SafeAreaOverlay; as
 }
 
 export function ScenePlayer({ scene, inspection = null, compact = false, initialTime }: ScenePlayerProps) {
+  const { settings } = useSettings();
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
-  const [speed, setSpeed] = useState(1);
-  const [captions, setCaptions] = useState(true);
-  const [loop, setLoop] = useState(false);
-  const [overlay, setOverlay] = useState<SafeAreaOverlay>("none");
+  const [speed, setSpeed] = useState(settings.playbackSpeed);
+  const [captions, setCaptions] = useState(settings.captions);
+  const [loop, setLoop] = useState(settings.loop);
+  const [overlay, setOverlay] = useState<SafeAreaOverlay>(settings.safeAreaOverlay);
   const [dismissedInspection, setDismissedInspection] = useState<number | null>(null);
   const [interacted, setInteracted] = useState(false);
   const timeRef = useRef(0);
   const shellRef = useRef<HTMLDivElement>(null);
-  const reducedMotion = useReducedMotion();
+  const systemReducedMotion = useReducedMotion();
+  const reducedMotion = systemReducedMotion || settings.reducedMotion;
   const gradientId = useId().replace(/:/g, "");
   const stage = stageDimensions(scene.aspectRatio);
   const logoLayout = brandLogoLayout(scene);
@@ -168,14 +171,19 @@ export function ScenePlayer({ scene, inspection = null, compact = false, initial
     setTime(next);
   };
 
+  useEffect(() => setSpeed(settings.playbackSpeed), [settings.playbackSpeed]);
+  useEffect(() => setCaptions(settings.captions), [settings.captions]);
+  useEffect(() => setLoop(settings.loop), [settings.loop]);
+  useEffect(() => setOverlay(settings.safeAreaOverlay), [settings.safeAreaOverlay]);
+
   useEffect(() => {
     const home = compact ? clamp(initialTime ?? scene.duration * 0.45, 0, scene.duration) : 0;
     timeRef.current = home;
     setTime(home);
     setInteracted(false);
-    setPlaying(!compact && !reducedMotion);
+    setPlaying(!compact && settings.autoplay && !reducedMotion);
     setDismissedInspection(null);
-  }, [scene, reducedMotion, compact, initialTime]);
+  }, [scene, reducedMotion, compact, initialTime, settings.autoplay]);
 
   useEffect(() => {
     if (!inspection || compact) return;
@@ -246,8 +254,8 @@ export function ScenePlayer({ scene, inspection = null, compact = false, initial
       void toggleFullscreen();
     } else if (key === ">" || key === "<") {
       const direction = key === ">" ? 1 : -1;
-      const index = SPEEDS.indexOf(speed);
-      setSpeed(SPEEDS[clamp(index + direction, 0, SPEEDS.length - 1)]);
+      const index = PLAYBACK_SPEEDS.indexOf(speed as (typeof PLAYBACK_SPEEDS)[number]);
+      setSpeed(PLAYBACK_SPEEDS[clamp(index + direction, 0, PLAYBACK_SPEEDS.length - 1)]);
     }
   };
 
@@ -325,7 +333,7 @@ export function ScenePlayer({ scene, inspection = null, compact = false, initial
           <button className={`icon-button player-icon ${loop ? "active" : ""}`} onClick={() => setLoop((value) => !value)} aria-label={loop ? "Disable loop" : "Enable loop"} aria-pressed={loop} title="Loop preview (L)"><Repeat2 size={16} /></button>
           <span className="timecode">{formatTimecode(time)} <i>/</i> {formatTimecode(scene.duration)}</span>
           <input className="timeline-range" type="range" min={0} max={scene.duration} step={0.01} value={time} onChange={(event) => seek(Number(event.target.value))} style={{ "--range-progress": `${(time / scene.duration) * 100}%` } as React.CSSProperties} aria-label="Scene position" />
-          <button className="speed-button" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} title="Change speed (< or >)">{speed}×</button>
+          <button className="speed-button" onClick={() => setSpeed(PLAYBACK_SPEEDS[(PLAYBACK_SPEEDS.indexOf(speed as (typeof PLAYBACK_SPEEDS)[number]) + 1) % PLAYBACK_SPEEDS.length])} title="Change speed (< or >)">{speed}×</button>
           <label className="safe-area-control" title="Preview safe areas and approximate platform interfaces">
             <ScanLine size={15} />
             <select value={overlay} onChange={(event) => setOverlay(event.target.value as SafeAreaOverlay)} aria-label="Safe area overlay">

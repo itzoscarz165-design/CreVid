@@ -66,12 +66,14 @@ import { sceneSchema } from "../shared/scene.ts";
 import { enhanceMotionPrompt, isEnhancedPrompt, MAX_PROMPT_LENGTH } from "../shared/prompt.ts";
 import { EMPTY_NARRATION_CONFIG } from "../shared/narration.ts";
 import { EMPTY_CLOUD_CONFIG } from "../shared/cloud.ts";
+import { DEFAULT_PROVIDER_ID, getProviderPreset } from "../shared/providers.ts";
 import type { CloudUser } from "../shared/cloud.ts";
 import type { ChatMessage, ChatResponse, QualityIssue, QualityReport, Scene } from "../shared/scene.ts";
 import type { Project, ProjectTombstone, PublicConfig, ToastMessage } from "./types.ts";
 import "./styles.css";
 
 const WELCOME_PROMPT = "Create a 12-second animation about CreVid Studio";
+const DEFAULT_PROVIDER = getProviderPreset(DEFAULT_PROVIDER_ID);
 const GENERATION_STEPS = ["Reading your direction", "Adding motion intent", "Storyboarding the beats", "Choreographing motion", "Running six quality gates"];
 const SUGGESTIONS = [
   { icon: Rocket, title: "Launch a product", subtitle: "Bold, paced, conversion-ready", prompt: "Create a 12-second product launch for a creative app" },
@@ -143,8 +145,12 @@ export default function App() {
     keySource: null,
     keyConfigured: false,
     keyRequired: true,
-    authStyle: "bearer",
-    tokenField: "max_tokens",
+    apiStyle: DEFAULT_PROVIDER.apiStyle,
+    authStyle: DEFAULT_PROVIDER.authStyle,
+    tokenField: DEFAULT_PROVIDER.tokenField,
+    responseFormat: DEFAULT_PROVIDER.responseFormat,
+    temperatureMode: DEFAULT_PROVIDER.temperatureMode,
+    reasoningEffort: DEFAULT_PROVIDER.reasoningEffort,
     rules: "crevid-motion-standard-v2",
     qualityGates: 6,
     narration: { ...EMPTY_NARRATION_CONFIG },

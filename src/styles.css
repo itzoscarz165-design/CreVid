@@ -590,9 +590,19 @@ code { padding: 1px 4px; color: #d4d4db; font-family: "SFMono-Regular", Consolas
 .provider-preset-note > div { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
 .provider-preset-note a { display: inline-flex; align-items: center; gap: 4px; color: #d98475; font-size: 9px; font-weight: 500; text-decoration: none; }
 .provider-preset-note a:hover { color: #ff9a88; text-decoration: underline; }
+.provider-cost-badge { display: inline-flex; align-items: center; width: fit-content; padding: 3px 7px; color: #b9b9c3; background: #1b1b21; border: 1px solid #34343d; border-radius: 999px; font-size: 7.5px; font-weight: 650; letter-spacing: 0.15px; }
+.provider-cost-badge.local, .provider-cost-badge.free { color: #9ac7aa; background: rgba(107, 176, 137, 0.07); border-color: rgba(107, 176, 137, 0.24); }
+.provider-cost-badge.freemium { color: #d7ba83; background: rgba(190, 150, 75, 0.07); border-color: rgba(190, 150, 75, 0.25); }
+.provider-cost-badge.paid { color: #d99a8d; background: rgba(255, 98, 77, 0.05); border-color: rgba(255, 98, 77, 0.2); }
+.provider-preset-note .provider-cost-note { margin-top: 7px; color: #b0b0ba; }
+.provider-preset-note .provider-preset-description { margin-top: 7px; }
+.provider-preset-note .provider-wire-summary { margin-top: 8px; padding-top: 7px; color: #737983; border-top: 1px solid #24242b; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 8px; }
+.provider-plan-note { border-color: rgba(190, 150, 75, 0.2); }
 .provider-advanced { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 12px; border: 1px solid #2d2d35; border-radius: 9px; }
 .provider-advanced legend { padding: 0 5px; color: #a9a9b3; font-size: 9px; }
 .provider-advanced label { display: grid; gap: 6px; color: #8f8f99; font-size: 9px; }
+.provider-advanced-note { grid-column: 1 / -1; margin: 0; color: #858590; font-size: 8.5px; font-weight: 400; line-height: 1.55; }
+.provider-advanced-note code { color: #b9b9c3; font-size: 8px; }
 .provider-purpose-note { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 13px; padding: 11px 12px; color: #d98475; background: rgba(255, 98, 77, 0.04); border: 1px solid rgba(255, 98, 77, 0.17); border-radius: 9px; }
 .provider-purpose-note > svg { flex: none; margin-top: 1px; }
 .provider-purpose-note strong { display: block; color: #d9d9df; font-size: 9.5px; line-height: 1.45; }

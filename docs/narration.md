@@ -1,30 +1,32 @@
 # Optional AI narration
 
-**Documentation checked:** 20 December 2026
+**Documentation checked:** 26 December 2026
 
-Narration is opt-in and uses a **separate text-to-speech credential**. A scene-generation API key is never assumed to work for speech. Even at the same provider, access to a chat/text model does not guarantee access to a speech model. If one key explicitly enables both capabilities, enter it in both forms; CreVid stores the configurations separately. Check that the selected TTS model and voice are enabled for your account, then use **Save & test narration**. Demo generation, silent MP4/WebM export, and JSON export need no narration key.
+Narration is opt-in and uses a **separate text-to-speech credential**. A scene-generation API key is never assumed to work for speech. Even at the same provider, access to a chat/text model does not guarantee access to a speech model. If one key explicitly enables both capabilities, enter it in both forms; CreVid stores the configurations separately. Check that the selected TTS model and voice are enabled for your account, then use **Save & test narration**. Demo generation, silent MP4/WebM export, and JSON export need no narration key and make no TTS request.
+
+**Free and paid labels are starting points, not guarantees.** Free software, local Demo mode, free-tier quotas, trial credits, and paid API usage are different. Account eligibility, verification, model/voice access, limits, and prices can change; review the linked official plan page and your dashboard before testing.
 
 ## Configure a voice provider
 
 Open **AI Connection → Set up narration**, or **AI narration settings** in the command palette.
 
-1. Choose a preset or a custom narration gateway.
-2. Confirm the base URL, exact model, and voice ID/name available to your account.
+1. Choose a free-first preset, a clearly labeled paid API, or a custom narration gateway.
+2. Confirm the base URL, exact model, voice ID/name, output format, and plan available to your account.
 3. Enter the narration provider’s own API key. A keyless loopback gateway may leave it blank.
 4. Choose **Save & test narration** or **Save without testing**.
 
-**Save & test** synthesizes a short spoken clip and may incur a provider charge. **Save without testing** makes no provider request. Provider, model, voice, output-format, and plan availability must be verified with the actual account.
+**Save & test** synthesizes a short spoken clip; it can consume free quota or incur a provider charge. **Save without testing** makes no provider request. Provider, model, voice, output-format, and plan availability must be verified with the actual account.
 
-| Preset | CreVid request contract | Starting point and caveat |
+| Preset | Plan label | CreVid request contract and current caveat |
 | --- | --- | --- |
-| Groq Text to Speech | `POST /openai/v1/audio/speech`, Bearer auth | `canopylabs/orpheus-v1-english`, voice `troy`; edit for other currently available models/voices. WAV, MP3, or FLAC. |
-| Gemini Interactions TTS | `POST /v1beta/interactions`, `x-goog-api-key` | Current beta Interactions shape with `store=false` and WAV output. Beta APIs and model access can change. |
-| Gemini GenerateContent TTS | `POST /v1beta/models/{model}:generateContent` | Compatibility option for older preview TTS models; raw PCM is wrapped as WAV. Prefer Interactions for current models. |
-| ElevenLabs | `POST /v1/text-to-speech/{voice_id}`, `xi-api-key` | Voice is an ID, not a display name. WAV/MP3/Opus availability depends on the plan. |
-| OpenAI Speech | `POST /v1/audio/speech`, Bearer auth | Marked **legacy** in CreVid because the documented Speech models used by this preset have announced shutdown on 6 January 2027. Verify a currently supported model before relying on it. |
-| Custom gateway | Selectable wire format and auth header | Supports OpenAI Speech, Gemini Interactions, Gemini GenerateContent, or ElevenLabs-shaped gateways. Changing only a Chat Completions URL is not sufficient. |
+| **Gemini Interactions TTS** | **Free tier available** | Default `gemini-3.8-flash-lite-tts`, voice `Kore`; `POST /v1beta/interactions` with `x-goog-api-key`, `store=false`, `stream=false`, and unary WAV. The model card lists free-of-charge input/output, but eligibility, quotas, verification, and access vary. Interactions is Generally Available; Gemini 3.8 TTS specifically requires the `v1beta` endpoint. [Speech guide](https://ai.google.dev/gemini-api/docs/speech-generation) · [Model pricing](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash-lite-tts) |
+| **Groq Text to Speech** | **Paid / usage-based** | `canopylabs/orpheus-v1-english`, voice `troy`; `POST /openai/v1/audio/speech` with Bearer auth. The official page lists **$22 per 1 million characters** for English, **WAV only**, and at most **200 input characters** per request. No standing free TTS quota was verified. [Orpheus limits and pricing](https://console.groq.com/docs/text-to-speech/orpheus) |
+| **OpenAI Speech** | **Paid / usage-based · legacy** | `POST /v1/audio/speech` with Bearer auth. Usage-based pricing applies. The documented Speech models used by this preset have announced shutdown on **6 January 2027**; verify a currently supported model before relying on it. [OpenAI Speech](https://platform.openai.com/docs/api-reference/audio/createSpeech) · [Pricing](https://openai.com/api/pricing/) |
+| **ElevenLabs** | **Paid / usage-based** | `POST /v1/text-to-speech/{voice_id}` with `xi-api-key`; the voice is an ID, not a display name. ElevenLabs says API-key usage is included in paid plans and **not included in free plans**; requests deduct account credits. [Conversion API](https://elevenlabs.io/docs/api-reference/text-to-speech/convert) · [API plan guidance](https://elevenlabs.io/docs/help-center/technical/how-much-does-it-cost-to-use-the-api) |
+| **Gemini GenerateContent TTS** | **Plan varies · legacy** | Compatibility path for older preview TTS models such as `gemini-2.5-flash-preview-tts`; raw PCM is wrapped as WAV and RIFF/WAVE responses remain untouched. No standing free quota was verified for this older path. Prefer current Gemini Interactions Flash-Lite and check your account. |
+| **Custom gateway** | **Plan varies** | Select OpenAI Speech, Gemini Interactions, Gemini GenerateContent, or ElevenLabs wire format and authentication explicitly. A keyless loopback server can use free local software with hardware/electricity costs; hosted gateways can have free quotas, trials, or paid usage. Changing only a Chat Completions URL is not sufficient. |
 
-Official references: [Groq TTS](https://console.groq.com/docs/text-to-speech), [Gemini speech generation](https://ai.google.dev/gemini-api/docs/speech-generation), [ElevenLabs conversion](https://elevenlabs.io/docs/api-reference/text-to-speech/convert), and [OpenAI Speech](https://platform.openai.com/docs/api-reference/audio/createSpeech).
+Gemini responses are checked for a complete RIFF/WAVE header when WAV is requested; malformed audio is rejected rather than reported as a successful connection. Browser decoding and timing are still verified during export.
 
 ## Credential storage
 

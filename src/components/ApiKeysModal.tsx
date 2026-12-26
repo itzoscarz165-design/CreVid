@@ -47,17 +47,17 @@ export function ApiKeysModal({ config, cloudUser, onClose, onOpenConnection, onO
           <div>
             <span>SCENE GENERATION</span>
             <strong>Chat/text key → JSON scene</strong>
-            <p>OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Gemini, Azure OpenAI, or a custom compatible provider. Local Ollama can be keyless.</p>
-            <small>Needs Chat Completions and JSON output on the selected text model.</small>
+            <p>Local Ollama, native Gemini, OpenRouter Free Models, Groq, Cloudflare, a labeled Cerebras trial, paid APIs, or a custom gateway. Local and free options appear first.</p>
+            <small>Needs a compatible chat API and JSON output on the selected text model. Free/trial eligibility and quotas vary; scene and narration keys stay separate.</small>
           </div>
           <div>
             <span>NARRATION</span>
             <strong>Speech/TTS key → audio voice</strong>
-            <p>Groq TTS, Gemini TTS, ElevenLabs, legacy-marked OpenAI Speech, or a custom compatible gateway.</p>
-            <small>Needs a text-to-speech model and voice enabled for your account.</small>
+            <p>Free-tier-eligible Gemini TTS first, then clearly labeled paid Groq, ElevenLabs, and OpenAI options, legacy Gemini GenerateContent, or a custom/keyless loopback gateway.</p>
+            <small>Needs a text-to-speech model and voice enabled for your account. Free quotas and paid plan terms vary.</small>
           </div>
         </div>
-        <p className="key-compatibility-warning"><CircleAlert size={14} /><span><strong>Same company ≠ automatic compatibility.</strong> A scene key may not include TTS access, and a TTS-only key cannot generate scenes. If one key explicitly includes both capabilities, you may enter it in both forms; CreVid keeps them separate and never reuses it automatically. Confirm model access in the dashboard, then choose <strong>Save & test</strong> and try the feature; tests may incur a charge.</span></p>
+        <p className="key-compatibility-warning"><CircleAlert size={14} /><span><strong>Same company ≠ automatic compatibility.</strong> A scene key may not include TTS access, and a TTS-only key cannot generate scenes. If one key explicitly includes both capabilities, you may enter it in both forms; CreVid keeps them separate and never reuses it automatically. Confirm model access in the dashboard, then choose <strong>Save & test</strong> and try the feature; tests can consume free quota or incur a charge.</span></p>
       </section>
 
       <div className="api-key-guide-grid">
@@ -70,7 +70,7 @@ export function ApiKeysModal({ config, cloudUser, onClose, onOpenConnection, onO
 
         <section className="api-key-guide-card">
           <div className="api-key-card-heading"><span><Mic2 size={17} /></span><div><h3>AI narration voice</h3><p>{config.narration.configured ? "Connected · separate key" : "Optional · silent export active"}</p></div></div>
-          <strong className="api-key-card-count">+1 separate TTS key</strong>
+          <strong className="api-key-card-count">+1 separate TTS key · keyless loopback option</strong>
           <p>For spoken audio in Export only. Use a speech model and voice available to your account. Scene access does not guarantee narration access; silent export needs none.</p>
           <button className="secondary-modal-button" onClick={onOpenNarration}>{config.narration.configured ? "Manage narration" : "Set up narration"}<ArrowRight size={13} /></button>
         </section>

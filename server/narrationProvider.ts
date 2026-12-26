@@ -90,8 +90,14 @@ function validateFormats(candidate: CandidateConfig): void {
   if (candidate.apiStyle === "elevenlabs" && !["wav", "mp3", "opus"].includes(candidate.responseFormat)) {
     throw new NarrationSetupError("ElevenLabs narration supports WAV, MP3, or Opus output in CreVid");
   }
-  if (candidate.provider === "groq" && !["wav", "mp3", "flac"].includes(candidate.responseFormat)) {
-    throw new NarrationSetupError("Choose WAV, MP3, or FLAC for this Groq narration preset");
+  if (candidate.apiStyle === "gemini-interactions" && candidate.responseFormat !== "wav") {
+    throw new NarrationSetupError("Choose WAV for Gemini Interactions narration; CreVid requests unary WAV audio");
+  }
+  if (candidate.apiStyle === "gemini-generate" && candidate.responseFormat !== "wav") {
+    throw new NarrationSetupError("Choose WAV for Gemini GenerateContent narration; CreVid normalizes the audio to WAV");
+  }
+  if (candidate.provider === "groq" && candidate.responseFormat !== "wav") {
+    throw new NarrationSetupError("Current Groq Orpheus narration models support WAV only");
   }
 }
 

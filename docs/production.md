@@ -156,10 +156,20 @@ PORT=3000
 CREVID_ALLOWED_HOSTS=crevid.example.com
 
 # Add only the optional providers you have verified and authorized.
+# OPENAI_PROVIDER=gemini-native
 # OPENAI_API_KEY=
-# OPENAI_BASE_URL=https://api.openai.com/v1
-# OPENAI_MODEL=your-exact-model
+# OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+# OPENAI_MODEL=gemini-3.5-flash-lite
+# OPENAI_API_STYLE=gemini-generate
+# OPENAI_AUTH_STYLE=x-goog-api-key
+# NARRATION_PROVIDER=gemini
 # NARRATION_API_KEY=
+# NARRATION_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+# NARRATION_MODEL=gemini-3.8-flash-lite-tts
+# NARRATION_VOICE=Kore
+# NARRATION_API_STYLE=gemini-interactions
+# NARRATION_AUTH_STYLE=x-goog-api-key
+# NARRATION_RESPONSE_FORMAT=wav
 # SUPABASE_URL=
 # SUPABASE_PUBLISHABLE_KEY=
 ```
@@ -244,11 +254,11 @@ The response should report `ok: true` and the expected Demo/Live mode. It must n
 
 ### Live scene generation
 
-Configure one provider through environment variables or **API keys → Scene generation AI**. Verify the exact base URL, model ID, Chat Completions/JSON support, and key permissions in that provider's dashboard. Set spending limits outside CreVid as well. Tests and generation may cost money.
+Configure one provider through environment variables or **API keys → Scene generation AI**. Local and free-tier presets are listed first, but verify the exact base URL, model ID, API shape, JSON support, key permissions, account eligibility, and current quota in that provider's dashboard. Trials and free allocations can expire or carry payment-method requirements. Set spending limits outside CreVid as well. Tests and generation can consume free quota or cost money; CreVid never silently switches to Demo or a paid provider.
 
 ### Narration
 
-Configure a **separate** speech/TTS provider. Scene-model access does not imply speech access. Only approved beat captions are sent for synthesis. Test audio support and timing with a short scene before a long batch.
+Configure a **separate** speech/TTS provider. Free-tier-eligible Gemini narration is listed first, paid options are labeled, and custom keyless loopback gateways are supported. Scene-model access does not imply speech access. Verify account eligibility, model/voice access, quotas, and prices; tests can consume free quota or incur charges. Only approved beat captions are sent for synthesis. Test audio support and timing with a short scene before a long batch.
 
 ### Supabase cloud library
 
@@ -312,7 +322,7 @@ Reinstall the same compatible release, restore protected configuration with leas
 
 ### Live AI or narration fails
 
-- Verify exact model access, base URL, key permissions, and provider status in the external dashboard.
+- Verify exact model access, base URL, API style, JSON/temperature/reasoning compatibility, key permissions, plan quota, and provider status in the external dashboard.
 - Check server logs for the error category without sharing secrets.
 - Use Demo/silent export to isolate whether the issue is provider-specific.
 - CreVid intentionally does not hide provider failure by returning a demo result.

@@ -9,17 +9,17 @@ export function CredentialChecklist({ config, cloudUser = null }: { config: Publ
       title: "Scene generation AI",
       status: config.mode === "live" ? "Connected" : "Optional · Demo active",
       detail: config.mode === "live"
-        ? `${config.providerName || "Provider"} · ${config.keySource === "environment" ? "environment managed" : "1 chat/text key saved on this server"}`
-        : "Demo needs 0 keys. For live Generate, use 1 chat/text key with JSON support—not a TTS-only key.",
+        ? `${config.providerName || "Provider"} · ${config.keyConfigured ? (config.keySource === "environment" ? "environment managed" : "1 chat/text key saved on this server") : "keyless loopback provider configured"}`
+        : "Demo needs 0 keys. For live Generate, use 1 compatible chat/text key with JSON support—not a TTS-only key. Local Ollama can be keyless; local/free presets are listed first.",
       connected: config.mode === "live",
     },
     {
       icon: Mic2,
       title: "AI narration voice",
-      status: config.narration.configured ? "Connected · separate key" : "Optional · not connected",
+      status: config.narration.configured ? (config.narration.keyConfigured ? "Connected · separate key" : "Connected · keyless local") : "Optional · not connected",
       detail: config.narration.configured
         ? `${config.narration.providerName || "Narration provider"} · ${config.narration.model || "configured speech model"}`
-        : "For spoken export, use 1 separate TTS key with speech-model access. A scene key may not work.",
+        : "For spoken export, use a separate TTS key with speech-model access, or a keyless loopback gateway. Free-first presets and paid plans are labeled; a scene key may not work.",
       connected: config.narration.configured,
     },
     {

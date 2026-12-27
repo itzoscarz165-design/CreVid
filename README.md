@@ -20,6 +20,34 @@ Optional features add higher-resolution/frame-rate WebM export, separately confi
 
 Requires **Node.js 22 or newer** and a current browser with WebCodecs `VideoEncoder`/`VideoFrame` support for video export. Narration also requires `AudioEncoder`/`AudioData` and a supported audio codec. H.264, VP8/VP9, AAC, and Opus availability is checked before/during rendering. No FFmpeg installation or external rendering service is required.
 
+### Desktop icons (recommended for local use)
+
+Run this **once** from the project folder on the computer where you want the icons:
+
+```bash
+npm ci
+npm run desktop
+```
+
+The second command builds the production app and creates two icons on the current user's desktop:
+
+- **CreVid Studio** starts a local-only production server if one is not already healthy, waits for its health check, and opens your default browser. Double-clicking it again reuses the running server.
+- **Stop CreVid Studio** stops only a server started by the shortcut. Closing the browser does not stop the server, and the Stop icon does not kill an unrelated process or a manually started `npm start` server.
+
+After that one-time setup, **no terminal commands are needed for normal starts**. Demo mode and silent export need **0 API keys**. The shortcut always forces `HOST=127.0.0.1`, even if `.env` says otherwise, so it does not expose saved provider keys to your network. It respects `PORT` from the environment or `.env`, defaulting to `3000`; keep the same host/port so browser-local projects remain on the same storage origin.
+
+- **Linux:** creates freedesktop `.desktop` entries and uses `xdg-open`. If the desktop marks a new entry as untrusted, right-click it and choose **Allow Launching**.
+- **macOS:** creates local `CreVid Studio.app` and `Stop CreVid Studio.app` bundles and uses `open`.
+- **Windows:** uses the included Windows PowerShell to create real `.lnk` shortcuts and opens the default browser through Windows.
+
+Create the icons separately on each operating system; a Linux, macOS, or Windows shortcut is not portable to the others. Shortcuts contain absolute project/Node paths, so rerun `npm run desktop` after moving the project or changing its Node installation. Rerun it after code updates too—it rebuilds the app and refreshes the icons. Normal restarts do not download or rebuild anything.
+
+Default launcher state and logs are in Git-ignored `.crevid/desktop/` (`server.json` and `server.log`). These are local launchers, **not signed distributable installers or auto-updaters**. A zero-setup customer download still needs OS-specific packaging, signing, and an update strategy.
+
+### Development server
+
+For development instead of the desktop production launcher:
+
 ```bash
 npm ci
 npm run dev
@@ -31,23 +59,23 @@ npm run dev
 
 For a local-only installation, copy `.env.example` to `.env` and keep `HOST=127.0.0.1`. This limits both servers to your PC. The default host remains `0.0.0.0` for compatible development previews; do not enter a real key through a shared preview or tunnel.
 
-For a production build:
+### Production terminal alternative
 
 ```bash
 npm run build
 npm start
 ```
 
-The production server serves both the built client and the API on port `3000` by default. Set `HOST=127.0.0.1` for a local-only server and `PORT` to use another port. `npm start` uses a small cross-platform launcher, so it does not depend on POSIX-only environment-assignment syntax.
+The production server serves both the built client and the API on port `3000` by default when `PORT` is not set. Set `HOST=127.0.0.1` for a local-only server and `PORT` to use another port. `npm start` uses a small cross-platform launcher, so it does not depend on POSIX-only environment-assignment syntax. The desktop commands `npm run desktop:start` and `npm run desktop:stop` are equivalent terminal alternatives to the icons.
 
 For background services, HTTPS reverse proxies, provider setup, backups, troubleshooting, and the additional authentication/rate-limiting work required before public multi-user deployment, follow the **[production runbook](docs/production.md)**.
 
 ## Update a local copy
 
-You **do not need to download anything each time you start CreVid**. After installation, restart it with `npm run dev` (or `npm start` for a production build).
+You **do not need to download anything each time you start CreVid**. After installation, double-click **CreVid Studio**, or use `npm run dev` / `npm start` if you prefer a terminal.
 
-- **Git clone:** update with `git pull`, then run `npm ci` when dependencies changed and restart the app.
-- **ZIP download:** you need a newer ZIP only when you want updated code, not for normal startups. Before replacing a ZIP folder, back up its `.crevid/` directory if you saved provider keys there. Your browser library is separate from the project folder; keep using the same browser profile and local port to retain it.
+- **Git clone:** update with `git pull`, run `npm ci` when dependencies changed, then run `npm run desktop` to rebuild and refresh the icons before restarting.
+- **ZIP download:** you need a newer ZIP only when you want updated code, not for normal startups. Before replacing a ZIP folder, back up its `.crevid/` directory if you saved provider keys there, and rerun `npm run desktop` in the new location. Your browser library is separate from the project folder; keep using the same browser profile and local port to retain it.
 
 ## Credential checklist
 
@@ -232,10 +260,10 @@ src/
   lib/               Local persistence, sync planning/adapter, audio mixing, and video encoding
   App.tsx            Chat, workspace, library, account state, and command palette
   styles.css         Responsive CreVid visual system
-scripts/             Cross-platform production launcher
+scripts/             Cross-platform production server, desktop icons, and isolated launcher tests
 docs/                Beginner, TikTok, production, artwork, and provider/narration/cloud guides
 supabase/schema.sql  Optional owner-only cloud tables, grants, and RLS policies
-public/assets/       Processed CreVid logo and mark
+public/assets/       Processed CreVid logo, mark, and desktop icon derivatives
 ```
 
 ## API
@@ -281,7 +309,7 @@ Replace the example with a complete scene. Returns a fresh report, or `422` when
 npm run check
 ```
 
-This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, workspace project continuation/limits, payload sanitization, production-safe lazy-chunk filenames, deterministic caption timing/readability, inspectable issue locations, brand-kit persistence and transforms, embedded-logo schema/layout safety, all-format variants, aspect conversion, export presets/size estimates, custom encoder bitrate propagation, and validated/versioned Settings defaults, persistence, malformed storage, and unavailable/throwing storage. Beginner-guide coverage checks the complete feature inventory, real destinations, passing starter, accurate caption/license/cost wording, synchronized written guides, MIT package metadata, and the cross-platform production launcher.
+This runs unit/integration tests, TypeScript validation, production build, and dependency audit. Coverage includes demo variations, malformed scenes, quality gates, provider authorization/request formats, JSON repairs, local key storage/non-disclosure, narration adapters, PCM mixing and bounded tempo draining, audio packet timing, codec/settings selection, cumulative frame timestamps, WebM duration finalization, cloud-config secret rejection, CSP scope, sync conflicts/tombstones/limits, mocked owner-scoped Supabase writes, workspace project continuation/limits, payload sanitization, production-safe lazy-chunk filenames, deterministic caption timing/readability, inspectable issue locations, brand-kit persistence and transforms, embedded-logo schema/layout safety, all-format variants, aspect conversion, export presets/size estimates, custom encoder bitrate propagation, and validated/versioned Settings defaults, persistence, malformed storage, and unavailable/throwing storage. Beginner-guide coverage checks the complete feature inventory, real destinations, passing starter, accurate caption/license/cost wording, synchronized written guides, MIT package metadata, and the cross-platform production launcher. Desktop-launcher coverage checks OS-specific shortcut generation, path quoting, icon signatures, loopback/environment enforcement, browser-command failures, health-contract validation, real isolated start/reuse/stop, port-conflict handling, and stale-PID protection.
 
 Browser verification is a separate release check. For this milestone, production Chromium checks covered independent two-chat workspaces, same-chat continuation, draft restoration, per-tab export selection, generation/quality-response isolation, scene-versus-narration key guidance in the overview and both setup forms, the CreVid Motion Standard rename, the Papermorph GitHub attribution link, and 390px mobile/dialog overflow, plus the account/narration/export dialogs, mocked Supabase Auth/REST upload/download/delete/outage flows, real narrated 720p30 and silent 1080p60 WebM downloads, displayed 360/720 frame-count assertions, metadata, seeking, chronological frames, full muted playback, clean endings, and decoded Opus alignment. Displayed/internal counts are not independent encoded-bitstream counts; `ffprobe` and `ffmpeg` were unavailable. **No real scene-provider, narration-provider, or Supabase request has succeeded.** Real account/model/provider/RLS validation remains a user-side release step.
 
@@ -290,6 +318,8 @@ The director-tools release check also passed desktop and 390px mobile Chromium w
 The post-Settings production check passed **144/144 automated tests**, TypeScript, the Vite build, and the dependency audit. Desktop and 390px mobile Chromium verified every Settings preference, reload persistence, real prompt/variant/player/logo/export consumers, manual overrides, preference-only reset, OS reduced-motion precedence, and zero horizontal overflow, browser errors, or external requests. The complete director-tools and legacy motion-direction desktop/mobile suites were then rerun successfully against the same production build, including real single, batch, landscape, portrait, and mobile WebM exports; decoded opening/middle/ending frames were visually reviewed. No real external provider was exercised.
 
 The beginner-guide and production-launcher release passed **150/150 automated tests**, TypeScript, the Vite build, and the dependency audit with zero vulnerabilities. Production Chromium verified the six-step starter through a real passing Demo generation, all 24 searchable feature entries and real action links, tab scroll reset, TikTok preset values, exact caption copying, key/storage guidance, and 390px/320px layouts without overflow, browser errors, or external requests. Settings, director-tools, legacy motion-direction, workspace-isolation, and layout-persistence regressions also passed, including real video exports. A regression confirmed that hidden Settings playback stays paused and autoplay applies only to a newly created player. The cross-platform `npm start` launcher was smoke-tested on Node 22 for health/config, built HTML/JS, CSP headers, and a real 403 unknown-Host rejection. The reference systemd/Caddy configuration still requires target-host validation; no real external provider or TikTok post was exercised.
+
+The desktop-shortcut milestone passed **176/176 automated tests**, TypeScript, the production build, and zero dependency vulnerabilities. The actual Linux setup command and generated Start/Stop entries passed an isolated start, health/page check, mock-browser launch, and clean stop with no provider files created. Integration tests also covered reuse, foreign-port protection, and stale-PID safety. macOS and Windows shortcut generation was fixture/mock-tested on Linux; native Finder/Launch Services and Windows PowerShell/COM/browser behavior still require target-OS validation. No signed customer installer was produced.
 
 ## Deployment notes
 
@@ -302,6 +332,7 @@ The beginner-guide and production-launcher release passed **150/150 automated te
 
 ## Current limits
 
+- Desktop icons need Node 22 and one-time setup on each computer/OS. They are local unsigned launchers, not zero-setup signed customer installers or auto-updaters.
 - Demo generation is rule-based and local; live generation requires your own compatible provider key or local model server.
 - Paper-cut shorts (the flat format) are vector sheets with offset shadows—no characters, textures, torn edges, music, sound effects, or camera moves. Vertical output is 9:16 only.
 - Paper-puppet shorts use jointed vector cut-outs and local sprites. The demo clamps to 24–48 seconds; there is no music/SFX pipeline, so output is silent unless narration is synthesized separately.

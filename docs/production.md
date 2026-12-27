@@ -35,6 +35,55 @@ The reference public-server configuration below handles process and proxy mechan
 
 No FFmpeg installation or external rendering service is required.
 
+## Desktop icon launcher
+
+For a private installation on your own computer, CreVid can create **CreVid Studio** and **Stop CreVid Studio** desktop icons. This is the recommended no-terminal workflow after one-time setup; it does not change the public-deployment security requirements above.
+
+### One-time creation
+
+Install Node.js 22 or newer, open a terminal in the project root, and run:
+
+```bash
+npm ci
+npm run desktop
+```
+
+`npm run desktop` runs the production build and then `scripts/create-desktop-launcher.mjs`. Use a full `npm ci`, not an omit-dev installation, because the build needs TypeScript and Vite. The generator supports:
+
+- **Linux:** executable freedesktop `.desktop` files, a PNG icon under the user's data directory, `xdg-open` for the browser, and `zenity` for error dialogs when available. Some desktops require right-clicking a new entry and choosing **Allow Launching** before it will execute.
+- **macOS:** local `.app` bundles with an executable, `Info.plist`, and ICNS icon. They use the absolute Node path found during setup and macOS `open` for the browser.
+- **Windows:** real `.lnk` files created through the included Windows PowerShell `WScript.Shell` COM interface, with an ICO icon under `%LOCALAPPDATA%\CreVid`. No `-ExecutionPolicy Bypass` flag or downloaded shortcut utility is used.
+
+Run the generator separately on each OS/computer. The resulting shortcuts contain absolute project and Node paths; they are not cross-platform files and must be recreated after moving the project or changing the Node installation.
+
+### Start, reuse, and stop behavior
+
+Double-click **CreVid Studio**. `scripts/desktop-launcher.mjs` then:
+
+1. Reads `PORT` from the process environment or project `.env`, defaulting to `3000`, and validates it.
+2. Forces `HOST=127.0.0.1` and `NODE_ENV=production` for the child server, regardless of a different configured `HOST`.
+3. Checks `http://127.0.0.1:PORT/api/health` for CreVid's health contract. If a compatible server is already there, it only opens the browser.
+4. Otherwise starts `scripts/start-production.mjs` as a detached, hidden child, waits for the health check, records the child PID, and opens the default browser.
+5. Refuses to adopt another HTTP service that happens to occupy the port. Startup failures point to the local log rather than claiming success.
+
+The browser address is always `http://127.0.0.1:PORT`. Keep the same port and browser profile: changing scheme, host, or port creates a different browser-storage origin and can make existing local projects appear missing.
+
+Closing the browser **does not stop CreVid**. Double-click **Stop CreVid Studio** to stop a shortcut-started server. The stop command reads `.crevid/desktop/server.json`, verifies that the operating system's process command line contains the exact absolute `scripts/start-production.mjs` path recorded at startup, and only then sends SIGTERM. A stale or reused PID that belongs to another command is not killed. A server started manually with `npm start` is not owned by the shortcut and is not stopped by this icon.
+
+Default state is in Git-ignored `.crevid/desktop/`:
+
+- `server.json` — the owned PID, absolute project/script paths, URL, and creation time.
+- `server.log` — launcher/server output, truncated on the next launch if it already exceeds approximately 1 MB.
+- `start.lock` — temporary single-start coordination; normally removed after startup and treated as stale after the startup timeout.
+
+For an isolated or portable setup, set `CREVID_DESKTOP_STATE_DIR` to the same absolute directory for both `desktop:start` and `desktop:stop`. Protect this state and the log like other local application data; do not publish them.
+
+### Updates and limitations
+
+The icon starts the existing production build; it does **not** rebuild or update source code on every click. After `git pull` or replacing a ZIP, run `npm ci` when dependencies changed and then `npm run desktop` to rebuild and refresh the shortcuts. If `dist/index.html` is missing, startup fails with a build instruction rather than serving a false success.
+
+These are unsigned local launchers, not signed distributable installers, auto-updaters, or a zero-setup customer package. Distributing to nontechnical customers still requires OS-specific packaging, code signing/notarization where applicable, runtime/dependency delivery, and an update strategy. Do not use the loopback desktop launcher as a public multi-user deployment.
+
 ## A. Run a private production server on your computer
 
 ### 1. Get the code and install exact dependencies
@@ -333,8 +382,19 @@ Reinstall the same compatible release, restore protected configuration with leas
 - Check whether site data was cleared or private browsing was used.
 - Restore from your own JSON/video backups; changing ports creates a different local-storage origin.
 
+### The desktop icon does not open CreVid
+
+- Run `npm run desktop:start` in a terminal to see the same startup error directly, then inspect `.crevid/desktop/server.log` (or your `CREVID_DESKTOP_STATE_DIR`).
+- On Linux, right-click the entry and choose **Allow Launching** if the desktop marks it untrusted. Confirm `xdg-user-dir DESKTOP` reports the expected folder and `xdg-open` is installed.
+- If the port is occupied, use **Stop CreVid Studio** for a shortcut-owned server or choose a free `PORT`. Remember that a port change also changes browser-local storage origin.
+- After moving the project or reinstalling Node elsewhere, rerun `npm run desktop`; old shortcuts intentionally retain absolute paths.
+- If the build is missing or stale, rerun `npm run desktop`. The icon does not silently build or update code.
+- To stop a server not owned by the shortcut, use the terminal/task manager for that process; the Stop icon deliberately refuses unrelated PIDs.
+
 ## Verification boundary
 
 The cross-platform launcher and local production server were smoke-tested on Node 22 with the built HTML/JS, health/config response, CSP/security headers, Demo generation, and an explicit unknown-Host 403. The reference systemd/Caddy configuration was not executed on a public host in this environment; validate it on your target machine and complete the public-security work before exposing it.
+
+The desktop-shortcut milestone passed **176/176 automated tests**, TypeScript, the production build, and the dependency audit. On Linux, the actual `npm run desktop` command generated both entries; commands parsed from those generated `.desktop` files then passed a real isolated start, health/page check, mock-`xdg-open` browser launch, and stop cycle without creating provider files. Separate integration coverage proved existing-server reuse, foreign-port protection, and stale-PID safety. macOS app structure/ICNS/plist/executable generation and Windows encoded-PowerShell/`.lnk` arguments were fixture-tested on Linux; **native Finder, macOS Launch Services, Windows PowerShell/COM, and Windows browser opening were not executed here**. Validate those shortcuts on their target OS before distributing them. No signed installer was produced.
 
 The repository's automated tests use mocks for external provider HTTP routes. A successful mock test does **not** prove your real account, model, spending plan, narration voice, Supabase project, RLS policy, or TikTok account works. Verify each optional integration with your own credentials and a small real test before relying on it.

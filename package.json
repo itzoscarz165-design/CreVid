@@ -9,8 +9,11 @@
     "dev": "concurrently -k -n API,WEB -c red,blue \"tsx watch server/index.ts\" \"vite\"",
     "build": "tsc --noEmit && vite build",
     "start": "node --import tsx scripts/start-production.mjs",
+    "desktop": "npm run build && node scripts/create-desktop-launcher.mjs",
+    "desktop:start": "node scripts/desktop-launcher.mjs",
+    "desktop:stop": "node scripts/desktop-launcher.mjs --stop",
     "preview": "npm run build && npm run start",
-    "test": "tsx --test server/*.test.ts",
+    "test": "tsx --test server/*.test.ts scripts/*.test.mjs",
     "check": "npm run test && npm run build && npm audit --audit-level=high"
   },
   "engines": {

@@ -19,6 +19,7 @@ This command runs tests, TypeScript, the production build, and the dependency au
 5. `shared/providers.ts` and `docs/providers.md` must stay synchronized with the request adapters and documented compatibility.
 6. `src/lib/videoExport.ts` must use the shared scene schema, motion sampler, and quality reviewer. Export discrete frames with explicit timestamps rather than wall-clock capture; do not bypass a failed gate or claim audio that is not synthesized.
 7. Tests, README, and this guide must be updated in the same change when behavior changes.
+8. `scripts/desktop-launcher.mjs` owns desktop start/reuse/stop behavior; `scripts/create-desktop-launcher.mjs` owns Linux/macOS/Windows shortcut generation. Preserve loopback-only startup, health-contract checks, existing-server reuse, and exact-process verification before stopping a recorded PID. Keep README, `docs/START_HERE.md`, and `docs/production.md` synchronized, and state honestly when a native OS shortcut could only be fixture/mock-tested.
 
 Do not weaken a gate or delete a regression test merely to make a scene pass. Fix the scene or the reviewer’s incorrect measurement, then prove both the valid and invalid cases.
 
@@ -41,6 +42,9 @@ Do not weaken a gate or delete a regression test merely to make a scene pass. Fi
 - Do not commit the reference ZIP, Raycast video, browser binaries, screenshots used for analysis, generated videos, or generated dependencies. Keep export verification artifacts in ignored `.arena/`.
 - Only `public/assets/` brand derivatives and deliberate documentation artwork belong in Git.
 - Provider errors must be reported honestly; never silently substitute demo output for a failed live request.
+- Desktop launcher state belongs in ignored `.crevid/desktop/` (or an explicitly isolated `CREVID_DESKTOP_STATE_DIR`). Never commit PID/log state, weaken the loopback guarantee, or kill a PID without verifying the recorded CreVid start-script command line. Launcher tests must isolate provider configuration and must not contact hosted providers.
+
+For desktop-launcher changes, run `npx tsx --test scripts/*.test.mjs` in addition to the full gate. Exercise a real isolated start/health/reuse/stop cycle and the actual CLI entry point with a mock browser opener. Do not claim native Windows/macOS shortcut execution unless it ran on those operating systems.
 
 ## Commits
 

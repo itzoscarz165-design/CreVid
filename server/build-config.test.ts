@@ -38,10 +38,13 @@ test("production lazy chunks never use hidden or path-like filenames", () => {
 test("the production launcher is cross-platform and the package declares its MIT license", async () => {
   const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
     license?: string;
-    scripts?: { start?: string };
+    scripts?: { start?: string; desktop?: string; "desktop:start"?: string; "desktop:stop"?: string };
   };
   assert.equal(packageJson.license, "MIT");
   assert.equal(packageJson.scripts?.start, "node --import tsx scripts/start-production.mjs");
+  assert.equal(packageJson.scripts?.desktop, "npm run build && node scripts/create-desktop-launcher.mjs");
+  assert.equal(packageJson.scripts?.["desktop:start"], "node scripts/desktop-launcher.mjs");
+  assert.equal(packageJson.scripts?.["desktop:stop"], "node scripts/desktop-launcher.mjs --stop");
   assert.doesNotMatch(packageJson.scripts?.start || "", /NODE_ENV=/);
   const launcher = await readFile(new URL("../scripts/start-production.mjs", import.meta.url), "utf8");
   assert.match(launcher, /process\.env\.NODE_ENV = "production"/);

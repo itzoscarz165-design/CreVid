@@ -6,6 +6,19 @@ This is the beginner manual for the complete studio. The same guide is available
 
 CreVid is **free and open source under the MIT License**. Optional live scene AI, narration, Supabase/cloud services, and other third-party services can have separate prices and terms.
 
+## Open CreVid from a desktop icon
+
+On your own Windows, macOS, or Linux computer, install **Node.js 22 or newer**, open a terminal in the CreVid project folder, and run this **once**:
+
+```bash
+npm ci
+npm run desktop
+```
+
+Then close the terminal and double-click **CreVid Studio**. It starts the local app if needed and opens your browser automatically. Use **Stop CreVid Studio** when you want to stop a server started by the icon; merely closing the browser leaves it running. Subsequent starts need no terminal, download, or API key.
+
+The icon always uses a loopback-only address for local safety. Create it separately on each computer/operating system, and rerun `npm run desktop` after moving or updating the project. These are local shortcuts, not signed customer installers. See the [README desktop instructions](../README.md#desktop-icons-recommended-for-local-use) and [production runbook](production.md#desktop-icon-launcher) for ports, logs, updates, and troubleshooting.
+
 ## 1. Make your first scene
 
 1. Open **Start here → Quick start** and choose **Use this starter prompt**, or type your own idea in **Motion chat**.

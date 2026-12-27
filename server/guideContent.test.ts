@@ -100,4 +100,11 @@ test("written guides stay linked and preserve the same caption and production sa
   assert.match(production, /authentication/);
   assert.match(production, /rate limiting/i);
   assert.match(production, /not encrypted at rest/);
+  assert.match(readme, /npm run desktop/);
+  assert.match(readme, /Stop CreVid Studio/);
+  assert.match(beginner, /double-click \*\*CreVid Studio\*\*/);
+  assert.match(beginner, /no terminal, download, or API key/i);
+  assert.match(production, /scripts\/desktop-launcher\.mjs/);
+  assert.match(production, /exact absolute `scripts\/start-production\.mjs` path/);
+  assert.match(production, /not signed distributable installers/);
 });
